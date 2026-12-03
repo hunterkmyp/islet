@@ -124,7 +124,7 @@
             if (want !== trainLv) { trainLv = want; try { trainN.gain.setTargetAtTime(want, ac.currentTime, 0.5); } catch { /* 무시 */ } } }
         const SMP = { sheep: ["sheep", 0.5], cat: ["cat", 0.5], dog: ["dog", 0.45], deer: ["deer", 0.5], duck: ["duck", 0.14], whistle: ["whistle", 0.16], splash: ["fish", 0.3] };   // 녹음(만든 소리)이 있으면 그것을 씀
         function syn(kind) {   // 파일 없이 만드는 짧은 소리: splash 물보라 · whistle 기적 · sheep · cat · dog · 그 밖(톡)
-            if (!ac || muted()) return; const now = performance.now(), gap = kind === "whistle" ? 6000 : kind === "splash" ? 5000 : 250; if (lastPlay["s_" + kind] && now - lastPlay["s_" + kind] < gap) return; lastPlay["s_" + kind] = now;
+            if (!ac || muted()) return; const now = performance.now(), gap = kind === "whistle" ? 1500 : kind === "splash" ? 5000 : 250; if (lastPlay["s_" + kind] && now - lastPlay["s_" + kind] < gap) return; lastPlay["s_" + kind] = now;
             if (SMP[kind] && bufs["x_" + SMP[kind][0]]) { snd("x_" + SMP[kind][0], SMP[kind][1], 0.95 + Math.random() * 0.1); return; }
             try {
                 if (ac.state === "suspended") ac.resume(); const t0 = ac.currentTime, g = ac.createGain(); g.connect(mixG);
@@ -516,7 +516,7 @@
             const at = (vh, s, o, ty) => (s < L / 2 ? pathAt(vh.a, ty, vh.p && vh.p !== vh.b ? vh.p : null, vh.b, 0.5 + s / L, o) : pathAt(vh.b, ty, vh.a, vh.n && vh.n !== vh.a ? vh.n : null, (s - L / 2) / L, o)), o = {};
             for (const k in VEH) {
                 const a = VEH[k]; let ch = false;
-                if (a.l.length < a.want && canSpawn && a.pool.length) { const t = a.pool[Math.floor(Math.random() * a.pool.length)], b = vehNext(a.ty, null, t); if (b) { a.l.push({ a: t, b, p: null, n: vehNext(a.ty, t, b), u: Math.random() * 0.8, flip: 1, wait: 0, yaw: 0, ph: Math.random() * 6, col: [WAGC[Math.floor(Math.random() * WAGC.length)], WAGC[Math.floor(Math.random() * WAGC.length)]] }); ch = true; } }
+                if (a.l.length < a.want && canSpawn && a.pool.length) { const t = a.pool[Math.floor(Math.random() * a.pool.length)], b = vehNext(a.ty, null, t); if (b) { a.l.push({ a: t, b, p: null, n: vehNext(a.ty, t, b), u: Math.random() * 0.8, flip: 1, wait: 0, yaw: 0, ph: Math.random() * 6, col: [WAGC[Math.floor(Math.random() * WAGC.length)], WAGC[Math.floor(Math.random() * WAGC.length)]] }); ch = true; if (k === "train") syn("whistle"); } }
                 while (a.l.length > a.want) { a.l.pop(); ch = true; }
                 for (let i = a.l.length - 1; i >= 0; i--) { const vh = a.l[i]; if (getT(vh.a.q, vh.a.r) !== vh.a || getT(vh.b.q, vh.b.r) !== vh.b || !netNb(vh.a, a.ty).includes(vh.b) || (vh.p && getT(vh.p.q, vh.p.r) !== vh.p) || (vh.n && getT(vh.n.q, vh.n.r) !== vh.n)) { a.l.splice(i, 1); ch = true; } }
                 for (let i = 0; i < a.l.length; i++) {
@@ -525,7 +525,7 @@
                     if (vh.u >= 1) {
                         const nx = vh.n && netNb(vh.b, a.ty).includes(vh.n) ? vh.n : vehNext(a.ty, vh.a, vh.b);
                         if (nx) { vh.p = vh.a; vh.a = vh.b; vh.b = nx; vh.n = vehNext(a.ty, vh.a, vh.b); vh.u -= 1; }
-                        else { const oa = vh.a; vh.a = vh.b; vh.b = oa; vh.p = null; vh.n = vehNext(a.ty, vh.a, vh.b); vh.u = 0; vh.flip = -vh.flip; vh.wait = k === "train" ? 1.5 : 0.6; if (k === "train") syn("whistle"); }
+                        else { const oa = vh.a; vh.a = vh.b; vh.b = oa; vh.p = null; vh.n = vehNext(a.ty, vh.a, vh.b); vh.u = 0; vh.flip = -vh.flip; vh.wait = k === "train" ? 1.5 : 0.6; }
                     }
                     if (k === "train") {
                         for (let j = 0; j < 3; j++) { at(vh, vh.u * L + (1 - j) * 0.29 * vh.flip, o, a.ty); e3.set(0, Math.atan2(o.dx, o.dz) + (vh.flip < 0 ? Math.PI : 0), 0); qq.setFromEuler(e3); m.compose(v.set(o.x, TOP + 0.035, o.z), qq, one); if (j === 0) { a.m.setMatrixAt(i, m); const hl = Math.hypot(o.dx, o.dz) || 1, sg = vh.flip < 0 ? -1 : 1; vh.sx = o.x + o.dx / hl * 0.08 * sg; vh.sz = o.z + o.dz / hl * 0.08 * sg; vh.bx = -o.dx / hl * sg * (vh.wait > 0 ? 0 : 1); vh.bz = -o.dz / hl * sg * (vh.wait > 0 ? 0 : 1); } else a.m2.setMatrixAt(i * 2 + j - 1, m); }
@@ -626,6 +626,8 @@
         function petAt(cx, cy) {   // 누른 곳 가까이의 동물 · 주민이 폴짝 뛰며 반응
             if (!cam) return false; const b = glc.getBoundingClientRect(), v = new T.Vector3(); let best = null, bd = 34, bty = "";
             for (const ty of ["sheep", "cat", "dog", "deer", "man"]) for (const p of ACT[ty].l) { v.set(p.x, TOP + 0.1, p.z).project(cam); const d = Math.hypot((v.x * 0.5 + 0.5) * b.width + b.left - cx, (-v.y * 0.5 + 0.5) * b.height + b.top - cy); if (v.z < 1 && d < bd) { bd = d; best = p; bty = ty; } }
+            for (const vh of VEH.train.l) { if (vh.sx == null) continue; v.set(vh.sx, TOP + 0.12, vh.sz).project(cam); const d = Math.hypot((v.x * 0.5 + 0.5) * b.width + b.left - cx, (-v.y * 0.5 + 0.5) * b.height + b.top - cy); if (v.z < 1 && d < bd) { bd = d; best = vh; bty = "train"; } }
+            if (bty === "train") { syn("whistle"); floatAt(null, "뿌뿌!", best.sx, best.sz, "#e0407a"); return true; }
             if (!best) return false; best.hop = 0.7; best.tx = null; best.wait = Math.max(best.wait || 0, 1.4); syn(bty); floatAt(null, bty === "man" ? HELLO[Math.floor(Math.random() * HELLO.length)] : "♥", best.x, best.z, "#e0407a"); return true;
         }
 
@@ -801,6 +803,6 @@
     if (window.GameHub) GameHub.register({
         id: "islet", name: "꼬마 섬마을", group: "퍼즐", icon, start, keepOnEsc: true,
         desc: "육각 타일을 맞대어 놓아 섬마을을 넓혀 가는 게임 — 숲 · 집 · 밭 · 물 · 기찻길을 이어 점수를 얻음 · 서바이벌/무한",
-        help: "빈 칸(흰 육각)을 눌러 오른쪽 아래 더미의 맨 위 타일을 놓습니다. R · Space · 오른쪽 누르기 · 미리보기 타일 양옆의 ⟲ ⟳ 단추: 타일 돌리기 (Shift+R 반대로)\n이웃 변과 같은 종류로 맞추면 변마다 10점 (초록 구슬 = 맞음 · 회색 = 안 맞음 · 빨강 = 놓을 수 없음). 물과 기찻길은 같은 것끼리만 이어짐\n여섯 변이 모두 맞은 타일 = 완벽 +60점, 서바이벌에서는 타일 +1\n깃발 의뢰(예: 숲 3/7): 그 종류로 이어진 타일 수를 채우면 점수와 타일 +5\n합체: 집 5장이 이어지면 광장 · 10장 시장 · 16장 시계탑, 밭 6장 큰 풍차, 숲 8장 천년나무 (+50점, 서바이벌 타일 +2)\n장식: 깃발 의뢰를 이룰 때마다 장식 1개 — C 를 누르고 놓인 타일을 누르면 놓임 (+30점)\n마을(집 3장↑)이 커지면 주민 · 고양이 · 강아지가, 숲(4장↑)이 커지면 사슴 · 새가 나타남 · 기찻길이 이어지면 기차가, 물길이 이어지면 돛단배가 다니고 풍차 날개가 돎 · 낮에는 풀밭에 나비, 밤에는 숲에 반딧불이 · 풀밭에는 양 떼, 물길에는 오리와 뛰는 물고기 · 하늘에는 열기구, 섬 위로 구름 그림자 · 의뢰를 이루거나 합체가 되면 불꽃 · 동물과 주민을 누르면 폴짝 뛰며 반응 · 집이 있는 기찻길에는 간이역, 물길 가에는 나루터, 호숫가에는 등대 · 비가 오면 빗소리 · 배경음악은 섬(계절)이나 날씨가 바뀔 때 한 곡이 한 번 나오고 끝나면 조용함 · 모드 고르기 창과 서바이벌 · 오늘의 섬이 끝난 창에 온라인 순위(상위 10명)가 나오고, 끝난 창에서 닉네임을 적어 점수를 올릴 수 있음(인터넷 필요) · '소리' 단추: 배경음악(처음 30%) · 효과음 크기 조절 · 낮밤과 날씨(맑음 · 흐림 · 비)가 플레이 도중 바뀌고 밤에는 창문에 불이 켜짐\n서바이벌: 타일 더미(처음 40장)가 떨어지면 끝 · P 타일 버리기 / 무한: 더미가 줄지 않음 (P = 다른 타일 뽑기)\n왼쪽 끌기: 화면 옮기기 · 오른쪽 끌기 · Q E: 돌려 보기 · 휠 · + −: 확대 · WASD 이동\n폰 · 태블릿: 빈 칸을 눌러 미리 보고, 타일 양옆 ⟲ ⟳ 로 돌린 뒤 한 번 더 눌러 놓기 · 한 손가락 끌기 = 화면 옮기기 · 두 손가락 = 확대/돌려 보기 · 돌리기 등은 아래 단추\nZ 되돌리기(10번) · H 타일 보관(넣어 둔 타일과 바꾸기, 타일 하나 놓을 때마다 한 번) · Y 시간 속도 · G 새 게임(모드 고르기: 서바이벌 · 무한 · 오늘의 섬 — 그날은 누구에게나 같은 차례로 타일이 나옴, 테마가 바뀜) · L 저사양\n소리 · 음악: CC0 + Creative Claw 로 만든 것 (games/islet/CREDITS.md) · 그래픽: three.js (MIT)",
+        help: "빈 칸(흰 육각)을 눌러 오른쪽 아래 더미의 맨 위 타일을 놓습니다. R · Space · 오른쪽 누르기 · 미리보기 타일 양옆의 ⟲ ⟳ 단추: 타일 돌리기 (Shift+R 반대로)\n이웃 변과 같은 종류로 맞추면 변마다 10점 (초록 구슬 = 맞음 · 회색 = 안 맞음 · 빨강 = 놓을 수 없음). 물과 기찻길은 같은 것끼리만 이어짐\n여섯 변이 모두 맞은 타일 = 완벽 +60점, 서바이벌에서는 타일 +1\n깃발 의뢰(예: 숲 3/7): 그 종류로 이어진 타일 수를 채우면 점수와 타일 +5\n합체: 집 5장이 이어지면 광장 · 10장 시장 · 16장 시계탑, 밭 6장 큰 풍차, 숲 8장 천년나무 (+50점, 서바이벌 타일 +2)\n장식: 깃발 의뢰를 이룰 때마다 장식 1개 — C 를 누르고 놓인 타일을 누르면 놓임 (+30점)\n마을(집 3장↑)이 커지면 주민 · 고양이 · 강아지가, 숲(4장↑)이 커지면 사슴 · 새가 나타남 · 기찻길이 이어지면 기차가, 물길이 이어지면 돛단배가 다니고 풍차 날개가 돎 · 낮에는 풀밭에 나비, 밤에는 숲에 반딧불이 · 풀밭에는 양 떼, 물길에는 오리와 뛰는 물고기 · 하늘에는 열기구, 섬 위로 구름 그림자 · 의뢰를 이루거나 합체가 되면 불꽃 · 동물과 주민을 누르면 폴짝 뛰며 반응 · 기차는 처음 나타날 때와 누를 때 기적을 울림 · 집이 있는 기찻길에는 간이역, 물길 가에는 나루터, 호숫가에는 등대 · 비가 오면 빗소리 · 배경음악은 섬(계절)이나 날씨가 바뀔 때 한 곡이 한 번 나오고 끝나면 조용함 · 모드 고르기 창과 서바이벌 · 오늘의 섬이 끝난 창에 온라인 순위(상위 10명)가 나오고, 끝난 창에서 닉네임을 적어 점수를 올릴 수 있음(인터넷 필요) · '소리' 단추: 배경음악(처음 30%) · 효과음 크기 조절 · 낮밤과 날씨(맑음 · 흐림 · 비)가 플레이 도중 바뀌고 밤에는 창문에 불이 켜짐\n서바이벌: 타일 더미(처음 40장)가 떨어지면 끝 · P 타일 버리기 / 무한: 더미가 줄지 않음 (P = 다른 타일 뽑기)\n왼쪽 끌기: 화면 옮기기 · 오른쪽 끌기 · Q E: 돌려 보기 · 휠 · + −: 확대 · WASD 이동\n폰 · 태블릿: 빈 칸을 눌러 미리 보고, 타일 양옆 ⟲ ⟳ 로 돌린 뒤 한 번 더 눌러 놓기 · 한 손가락 끌기 = 화면 옮기기 · 두 손가락 = 확대/돌려 보기 · 돌리기 등은 아래 단추\nZ 되돌리기(10번) · H 타일 보관(넣어 둔 타일과 바꾸기, 타일 하나 놓을 때마다 한 번) · Y 시간 속도 · G 새 게임(모드 고르기: 서바이벌 · 무한 · 오늘의 섬 — 그날은 누구에게나 같은 차례로 타일이 나옴, 테마가 바뀜) · L 저사양\n소리 · 음악: CC0 + Creative Claw 로 만든 것 (games/islet/CREDITS.md) · 그래픽: three.js (MIT)",
     });
 })();
