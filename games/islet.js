@@ -50,7 +50,9 @@
     }
     const rot = (e, n) => { n = ((n % 6) + 6) % 6; return e.slice(6 - n) + e.slice(0, 6 - n); };   // 시계 방향으로 n 칸 돌림
 
+    let sfx2P = null;
     function start(api) {
+        if (!sfx2P) sfx2P = loadScript(BASE + "islet/sfx2.js").catch(() => 0);
         const el = api.el;
         const wrap = document.createElement("div"); wrap.style.cssText = "position:relative;flex:1;width:100%;height:100%;min-height:360px;overflow:hidden;background:#8ec9ee;user-select:none;";
         const glc = document.createElement("canvas"); glc.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none;";
@@ -70,7 +72,7 @@
 <div data-ov style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:22px 28px;border-radius:18px;background:rgba(255,255,255,.96);box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:19px;line-height:1.6;text-align:center;pointer-events:auto;display:none;max-width:560px"></div>`;
         wrap.appendChild(glc); wrap.appendChild(ui); el.appendChild(wrap);
         const q = (s) => ui.querySelector(`[data-${s}]`);
-        const opts = Object.assign({ low: false, bestS: 0 }, load(OPTS, {}));
+        const opts = Object.assign({ low: false, bestS: 0, vm: 0.3, vs: 1 }, load(OPTS, {}));
         const W0 = load(SAVE, null), fresh = !(W0 && W0.v === 2 && Array.isArray(W0.tiles) && W0.tiles.length);
         let W = fresh ? null : W0;
         const tiles = new Map(), undo = [], keys = {}, bubbles = [], floats = [], pops = [], recentL = [], lastPlay = {}, bufs = {};
@@ -87,32 +89,52 @@
         api.status("꼬마 섬마을");
         function say(t, s) { const m = q("msg"); m.textContent = t; m.style.display = ""; msgT = s || 2.5; }
         // ---- 소리
+        let mixG = null, trainN = null, trainLv = 0, duckQ = 12;
+        const decodeSet = (set, pre) => { for (const k of Object.keys(set || {})) { if (bufs[pre + k]) continue;
+            try { const b = atob(set[k].split(",")[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const pr = ac.decodeAudioData(u.buffer, (buf) => { bufs[pre + k] = buf; }, () => {}); if (pr && pr.catch) pr.catch(() => {}); } catch { /* 무시 */ } } };
         function sndInit() {
+            bgmKick();
             if (ac || !window.ISLET_SFX) return; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-            try { ac = new AC(); } catch { ac = null; return; }
-            for (const k of Object.keys(window.ISLET_SFX)) {
-                try { const b = atob(window.ISLET_SFX[k].split(",")[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const pr = ac.decodeAudioData(u.buffer, (buf) => { bufs[k] = buf; }, () => {}); if (pr && pr.catch) pr.catch(() => {}); } catch { /* 무시 */ }
-            }
+            try { ac = new AC(); mixG = ac.createGain(); mixG.gain.value = opts.vs == null ? 1 : opts.vs; mixG.connect(ac.destination); } catch { ac = null; return; }
+            decodeSet(window.ISLET_SFX, ""); decodeSet(window.ISLET_SFX2, "x_");
         }
+        // 배경음악: 테마마다 한 곡 + 밤 한 곡. 소리 요소 두 개를 번갈아 써서 곡이 바뀔 때와 곡 끝에서 처음으로 돌아갈 때 서서히 겹쳐 넘김
+        const BG = { els: [], cur: -1, idx: -1, on: false };
+        const bgmVol = () => (muted() ? 0 : opts.vm == null ? 0.3 : opts.vm);
+        function bgmKick() { if (BG.on || typeof Audio === "undefined") return; BG.on = true; for (let i = 0; i < 2; i++) { const a = new Audio(); a.preload = "auto"; a.volume = 0; BG.els.push({ a, g: 0, tg: 0, k: -1 }); } }
+        function bgmPlay(k) { const n = (BG.cur + 1) % 2, el = BG.els[n], old = BG.els[BG.cur]; if (old) old.tg = 0; el.k = k; el.g = 0; el.tg = 1; try { el.a.src = BASE + "islet/bgm-" + k + ".mp3"; el.a.currentTime = 0; const pr = el.a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* 무시 */ } BG.cur = n; }
+        function bgmStep(dt) {
+            if (!BG.on || !W) return; const want = (tod >= 20.5 || tod < 5) ? 4 : (W.theme | 0) % 4, vol = bgmVol();
+            if (want !== BG.idx) { BG.idx = want; bgmPlay(want); }
+            const c = BG.els[BG.cur]; if (c && c.tg === 1 && c.g > 0.98 && (c.a.ended || (c.a.duration > 8 && c.a.currentTime > c.a.duration - 3.4))) bgmPlay(c.k);
+            for (const el of BG.els) { const st = dt / 3; el.g = el.g < el.tg ? Math.min(el.tg, el.g + st) : Math.max(el.tg, el.g - st); try { el.a.volume = clamp(el.g * vol, 0, 1); if (el.tg === 0 && el.g <= 0 && !el.a.paused) el.a.pause(); } catch { /* 무시 */ } }
+        }
+        function bgmStop() { for (const el of BG.els) { try { el.a.pause(); el.a.removeAttribute("src"); } catch { /* 무시 */ } } BG.els.length = 0; BG.on = false; }
         let noiseB = null, rainN = null, rainLv = 0;
         const muted = () => !!(window.Chip && Chip.isMuted && Chip.isMuted());
         function noise() { if (!noiseB) { noiseB = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const sr = ac.createBufferSource(); sr.buffer = noiseB; return sr; }
         function rainSnd(on) {   // 빗소리: 걸러 낸 잡음을 계속 돌리고 크기만 천천히 바꿈 (파일 없이 만듦)
-            if (!ac) return; const want = on && !muted() ? 0.045 : 0;
-            if (!rainN) { if (!want) return; try { const sr = noise(), hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), g = ac.createGain(); sr.loop = true; hp.type = "highpass"; hp.frequency.value = 900; lp.type = "lowpass"; lp.frequency.value = 6500; g.gain.value = 0; sr.connect(hp); hp.connect(lp); lp.connect(g); g.connect(ac.destination); sr.start(); rainN = g; } catch { return; } }
+            if (!ac) return; const smp = bufs.x_rain, want = on && !muted() ? (rainN && rainN.smp) || (!rainN && smp) ? 0.4 : 0.045 : 0;
+            if (!rainN && smp) { if (!want) return; try { const sr = ac.createBufferSource(), g = ac.createGain(); sr.buffer = smp; sr.loop = true; sr.loopStart = 0.08; sr.loopEnd = smp.duration - 0.1; g.gain.value = 0; sr.connect(g); g.connect(mixG); sr.start(); rainN = g; rainN.smp = 1; } catch { return; } }
+            if (!rainN) { if (!want) return; try { const sr = noise(), hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), g = ac.createGain(); sr.loop = true; hp.type = "highpass"; hp.frequency.value = 900; lp.type = "lowpass"; lp.frequency.value = 6500; g.gain.value = 0; sr.connect(hp); hp.connect(lp); lp.connect(g); g.connect(mixG); sr.start(); rainN = g; } catch { return; } }
             if (want !== rainLv) { rainLv = want; try { rainN.gain.setTargetAtTime(want, ac.currentTime, 1.2); } catch { /* 무시 */ } }
         }
+        function trainSnd(lv) { if (!ac || !bufs.x_chug) return; const want = muted() ? 0 : Math.round(lv * 100) / 100;
+            if (!trainN) { if (!want) return; try { const b = bufs.x_chug, sr = ac.createBufferSource(), g = ac.createGain(); sr.buffer = b; sr.loop = true; sr.loopStart = 0.06; sr.loopEnd = b.duration - 0.08; g.gain.value = 0; sr.connect(g); g.connect(mixG); sr.start(); trainN = g; } catch { return; } }
+            if (want !== trainLv) { trainLv = want; try { trainN.gain.setTargetAtTime(want, ac.currentTime, 0.5); } catch { /* 무시 */ } } }
+        const SMP = { sheep: ["sheep", 0.5], cat: ["cat", 0.5], dog: ["dog", 0.45], deer: ["deer", 0.5], duck: ["duck", 0.14], whistle: ["whistle", 0.16], splash: ["fish", 0.3] };   // 녹음(만든 소리)이 있으면 그것을 씀
         function syn(kind) {   // 파일 없이 만드는 짧은 소리: splash 물보라 · whistle 기적 · sheep · cat · dog · 그 밖(톡)
             if (!ac || muted()) return; const now = performance.now(), gap = kind === "whistle" ? 6000 : kind === "splash" ? 5000 : 250; if (lastPlay["s_" + kind] && now - lastPlay["s_" + kind] < gap) return; lastPlay["s_" + kind] = now;
+            if (SMP[kind] && bufs["x_" + SMP[kind][0]]) { snd("x_" + SMP[kind][0], SMP[kind][1], 0.95 + Math.random() * 0.1); return; }
             try {
-                if (ac.state === "suspended") ac.resume(); const t0 = ac.currentTime, g = ac.createGain(); g.connect(ac.destination);
+                if (ac.state === "suspended") ac.resume(); const t0 = ac.currentTime, g = ac.createGain(); g.connect(mixG);
                 const env = (pk, at, dc) => { g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(pk, t0 + at); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dc); };
                 const osc = (type, f) => { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t0); return o; };
                 if (kind === "splash") { const sr = noise(), f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1400; f.Q.value = 0.8; sr.connect(f); f.connect(g); env(0.03, 0.01, 0.22); sr.start(t0); sr.stop(t0 + 0.3); }
                 else if (kind === "whistle") { for (const fq of [698, 880]) { const o = osc("triangle", fq); o.connect(g); o.start(t0); o.stop(t0 + 0.75); } g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.03, t0 + 0.05); g.gain.setValueAtTime(0.03, t0 + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.72); }
                 else if (kind === "sheep") { const o = osc("sawtooth", 430), l = ac.createOscillator(), lg = ac.createGain(), f = ac.createBiquadFilter(); l.frequency.value = 11; lg.gain.value = 28; l.connect(lg); lg.connect(o.frequency); f.type = "bandpass"; f.frequency.value = 1100; f.Q.value = 1.2; o.frequency.linearRampToValueAtTime(380, t0 + 0.45); o.connect(f); f.connect(g); env(0.09, 0.04, 0.45); o.start(t0); l.start(t0); o.stop(t0 + 0.55); l.stop(t0 + 0.55); }
                 else if (kind === "cat") { const o = osc("triangle", 620); o.frequency.linearRampToValueAtTime(930, t0 + 0.12); o.frequency.linearRampToValueAtTime(560, t0 + 0.4); o.connect(g); env(0.06, 0.04, 0.4); o.start(t0); o.stop(t0 + 0.5); }
-                else if (kind === "dog") { for (const d0 of [0, 0.16]) { const o = osc("square", 330), g2 = ac.createGain(); o.frequency.setValueAtTime(330, t0 + d0); o.frequency.exponentialRampToValueAtTime(190, t0 + d0 + 0.09); g2.gain.setValueAtTime(0.0001, t0 + d0); g2.gain.linearRampToValueAtTime(0.045, t0 + d0 + 0.01); g2.gain.exponentialRampToValueAtTime(0.0001, t0 + d0 + 0.1); o.connect(g2); g2.connect(ac.destination); o.start(t0 + d0); o.stop(t0 + d0 + 0.12); } }
+                else if (kind === "dog") { for (const d0 of [0, 0.16]) { const o = osc("square", 330), g2 = ac.createGain(); o.frequency.setValueAtTime(330, t0 + d0); o.frequency.exponentialRampToValueAtTime(190, t0 + d0 + 0.09); g2.gain.setValueAtTime(0.0001, t0 + d0); g2.gain.linearRampToValueAtTime(0.045, t0 + d0 + 0.01); g2.gain.exponentialRampToValueAtTime(0.0001, t0 + d0 + 0.1); o.connect(g2); g2.connect(mixG); o.start(t0 + d0); o.stop(t0 + d0 + 0.12); } }
                 else { const o = osc("sine", kind === "deer" ? 520 : 700); o.frequency.exponentialRampToValueAtTime(kind === "deer" ? 390 : 980, t0 + 0.12); o.connect(g); env(0.05, 0.01, 0.14); o.start(t0); o.stop(t0 + 0.2); }
             } catch { /* 무시 */ }
         }
@@ -120,7 +142,7 @@
             if (!ac || !bufs[k]) return false;
             if (window.Chip && Chip.isMuted && Chip.isMuted()) return true;
             const now = performance.now(); if (lastPlay[k] && now - lastPlay[k] < 90) return true; lastPlay[k] = now;
-            try { if (ac.state === "suspended") ac.resume(); const sr = ac.createBufferSource(); sr.buffer = bufs[k]; if (rate) sr.playbackRate.value = rate; const g = ac.createGain(); g.gain.value = (vol == null ? SNDV[k] : vol); sr.connect(g); g.connect(ac.destination); sr.start(); } catch { /* 무시 */ }
+            try { if (ac.state === "suspended") ac.resume(); const sr = ac.createBufferSource(); sr.buffer = bufs[k]; if (rate) sr.playbackRate.value = rate; const g = ac.createGain(); g.gain.value = (vol == null ? SNDV[k] : vol); sr.connect(g); g.connect(mixG); sr.start(); } catch { /* 무시 */ }
             return true;
         }
 
@@ -129,7 +151,14 @@
         const bar = q("bar");
         const BT = []; let small = false;
         const btn = (label, fn, short) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; BT.push([b, label, short || label]); b.style.cssText = "white-space:nowrap;font-size:17px;font-weight:700;padding:8px 12px;border-radius:10px;border:none;background:#f2eefa;color:#2a2635;cursor:pointer"; b.onclick = () => { sndInit(); fn(); }; bar.appendChild(b); return b; };
-        btn("⟳ 돌리기 R", () => turn(1), "⟳ 돌리기"); btn("↶ 되돌리기 Z", () => doUndo(), "↶ 되돌리기"); btn("버리기 P", () => discard(), "버리기"); btn("보관 H", () => hold(), "보관"); decoBtn = btn("장식 C (0)", () => toggleDeco()); btn("시간 Y", () => cycleTime(), "시간"); btn("새 게임 G", () => newGame(), "새 게임");
+        btn("⟳ 돌리기 R", () => turn(1), "⟳ 돌리기"); btn("↶ 되돌리기 Z", () => doUndo(), "↶ 되돌리기"); btn("버리기 P", () => discard(), "버리기"); btn("보관 H", () => hold(), "보관"); decoBtn = btn("장식 C (0)", () => toggleDeco()); btn("시간 Y", () => cycleTime(), "시간"); btn("소리", () => toggleSnd()); btn("새 게임 G", () => newGame(), "새 게임");
+        const sp = document.createElement("div"); sp.style.cssText = "position:absolute;left:12px;bottom:76px;width:230px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.97);box-shadow:0 4px 16px rgba(0,0,0,.25);font-size:15px;font-weight:700;color:#2a2635;pointer-events:auto;display:none";
+        sp.innerHTML = `<div style="display:flex;justify-content:space-between"><span>배경음악</span><span data-vmo></span></div><input data-vm type="range" min="0" max="100" step="5" style="width:100%;margin:6px 0 12px"><div style="display:flex;justify-content:space-between"><span>효과음</span><span data-vso></span></div><input data-vs type="range" min="0" max="100" step="5" style="width:100%;margin:6px 0 0">`; ui.appendChild(sp);
+        const sndUI = () => { const vm = Math.round((opts.vm == null ? 0.3 : opts.vm) * 100), vs = Math.round((opts.vs == null ? 1 : opts.vs) * 100); q("vm").value = vm; q("vs").value = vs; q("vmo").textContent = vm + "%"; q("vso").textContent = vs + "%"; };
+        function toggleSnd() { sndInit(); sp.style.display = sp.style.display === "none" ? "" : "none"; sp.style.bottom = Math.round(wrap.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 8) + "px"; sndUI(); }
+        q("vm").addEventListener("input", (e) => { opts.vm = clamp(e.target.value / 100, 0, 1); store(OPTS, opts); sndUI(); });
+        q("vs").addEventListener("input", (e) => { opts.vs = clamp(e.target.value / 100, 0, 1); store(OPTS, opts); if (mixG) mixG.gain.value = opts.vs; sndUI(); });
+        q("vs").addEventListener("change", () => { snd("pop"); });
         const decoLabel = () => { if (decoBtn) decoBtn.textContent = (small ? "장식 (" : "장식 C (") + (W ? W.deco | 0 : 0) + ")"; };
 
         // ---- 상태 다루기
@@ -256,6 +285,7 @@
             bar.style.left = sm ? "6px" : "50%"; bar.style.bottom = sm ? "6px" : "12px"; bar.style.transform = sm ? "scale(.82)" : "translateX(-50%)"; bar.style.transformOrigin = "bottom left"; bar.style.flexWrap = sm ? "wrap" : "nowrap"; bar.style.maxWidth = sm ? "calc(122% - 190px)" : "";
             if (!sm && wrap.clientWidth < 1180) { bar.style.left = "12px"; bar.style.transform = "none"; bar.style.flexWrap = "wrap"; bar.style.maxWidth = "calc(100% - 250px)"; }
             info.style.fontSize = sm ? "13px" : "20px"; info.style.maxWidth = sm ? "calc(100% - 84px)" : ""; q("msg").style.fontSize = sm ? "14px" : "19px"; q("msg").style.top = sm ? "44px" : "12px"; q("msg").style.whiteSpace = sm ? "normal" : "nowrap"; q("msg").style.width = sm ? "max-content" : ""; q("msg").style.maxWidth = sm ? "88%" : ""; q("msg").style.textAlign = "center"; q("msg").style.boxSizing = "border-box";
+            sp.style.left = sm ? "6px" : "12px"; sp.style.display = "none";
             small = sm; for (const [b, full, short] of BT) if (b !== decoBtn) b.textContent = sm ? short : full; decoLabel(); ov.style.boxSizing = "border-box"; ov.style.width = sm ? "92%" : ""; ov.style.fontSize = sm ? "16px" : "19px"; }
         const ro = new ResizeObserver(fit); ro.observe(wrap);
         function mtx(x, y, z, ry, sx, sy, sz, rx, rz) { const m = new T.Matrix4(); m.compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx, sy, sz)); return m; }
@@ -484,6 +514,7 @@
                 a.m.count = a.l.length; a.m.instanceMatrix.needsUpdate = true;
                 if (a.m2) { a.m2.count = a.l.length * 2; a.m2.instanceMatrix.needsUpdate = true; if (ch && a.l.length) { a.l.forEach((vh, i) => { a.m2.setColorAt(i * 2, c.set(vh.col[0])); a.m2.setColorAt(i * 2 + 1, c.set(vh.col[1])); }); a.m2.instanceColor.needsUpdate = true; } }
             }
+            { let near = 99; for (const vh of VEH.train.l) if (vh.sx != null && !(vh.wait > 0)) near = Math.min(near, Math.hypot(vh.sx - camS.tx, vh.sz - camS.tz)); trainSnd(Math.max(0, 1 - near / 9) * clamp(22 / camS.dist, 0.3, 1) * 0.1); }
             // 풍차 날개
             for (let i = 0; i < millW.length; i++) { const w = millW[i]; e3.set(0, 0, tm * 0.9 + i * 1.3); qq.setFromEuler(e3); m.compose(v.set(w[0], w[1], w[2]), qq, one.set(w[3], w[3], 1)); millM.setMatrixAt(i, m); }
             one.set(1, 1, 1); millM.count = millW.length; millM.instanceMatrix.needsUpdate = true;
@@ -510,7 +541,7 @@
             const po = {};
             const wpt = (t, k, f) => { if (t.e.split("R").length - 1 === 2) { pathAt(t, "R", null, null, 0.12 + 0.76 * f, po); const l = Math.hypot(po.dx, po.dz) || 1; po.dx /= l; po.dz /= l; } else { const an = (30 + 60 * k) * RD; po.dx = Math.cos(an); po.dz = Math.sin(an); po.x = hx(t.q) + po.dx * (0.18 + 0.5 * f); po.z = hz(t.q, t.r) + po.dz * (0.18 + 0.5 * f); } return po; };
             for (let i = 0; i < ducks.length; i++) { const d = ducks[i]; d.ph += dt * d.sp; wpt(d.t, d.k, 0.5 + 0.5 * Math.sin(d.ph)); const ca = po.dx, sa = po.dz, sg = Math.cos(d.ph) >= 0 ? 1 : -1; e3.set(0, Math.atan2(ca * sg, sa * sg) + Math.sin(tm * 3 + i) * 0.15, Math.sin(tm * 2.2 + i) * 0.06); qq.setFromEuler(e3); m.compose(v.set(po.x - sa * d.side * 0.6, TOP + 0.012 + Math.sin(tm * 2.5 + i) * 0.004, po.z + ca * d.side * 0.6), qq, sv.set(1, 1, 1)); duckM.setMatrixAt(i, m); }
-            duckM.count = ducks.length; duckM.instanceMatrix.needsUpdate = true;
+            duckM.count = ducks.length; duckM.instanceMatrix.needsUpdate = true; duckQ -= dt; if (duckQ <= 0) { duckQ = 16 + Math.random() * 22; if (ducks.length) syn("duck"); }
             // 물고기: 가끔 물 위로 뛰어오름 (물보라 동그라미)
             fishT -= dt;
             if (fishT <= 0 && watT.length) { fishT = 1.6 + Math.random() * 3.2; if (fishA.length < 3) { const t = watT[Math.floor(Math.random() * watT.length)], sg = Math.random() < 0.5 ? 1 : -1; wpt(t, rk(t), 0.2 + Math.random() * 0.6); const x = po.x, z = po.z; fishA.push({ t0: t, x, z, dx: po.dx * sg, dz: po.dz * sg, u: 0 }); splA.push({ x, z, u: 0 }); } }
@@ -701,7 +732,7 @@
         function loop(t) {
             raf = requestAnimationFrame(loop); const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016), tm = t / 1000; last = t;
             try {
-                stepActors(dt, tm); stepDay(dt); placeCam(dt); updGhost(); updPile(); stepDom(dt);
+                stepActors(dt, tm); stepDay(dt); bgmStep(dt); placeCam(dt); updGhost(); updPile(); stepDom(dt);
                 for (let k = pops.length - 1; k >= 0; k--) { const p = pops[k]; p.a += dt; const x = Math.min(1, p.a / 0.35), c1 = 1.9, sc = Math.max(0.01, 1 + (c1 + 1) * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2)); p.t.mesh.scale.set(sc, sc, sc); if (x >= 1) pops.splice(k, 1); }
                 if (ghost.visible) ghost.position.y = 0.08 + Math.sin(tm * 4) * 0.03;
                 const m = new T.Matrix4(), qq = new T.Quaternion(), v = new T.Vector3(), one = new T.Vector3(1, 1, 1), up = new T.Vector3(0, 1, 0), th = TH();
@@ -733,7 +764,7 @@
             },
             keyup(e) { const k = KMAP[String(e.key || "").toLowerCase()]; if (k) keys[k] = false; },
             stop() {
-                alive = false; cancelAnimationFrame(raf); ro.disconnect(); if (scene) save(); if (ac) { try { ac.close(); } catch { /* 무시 */ } }
+                alive = false; cancelAnimationFrame(raf); ro.disconnect(); if (scene) save(); bgmStop(); if (ac) { try { ac.close(); } catch { /* 무시 */ } }
                 glc.removeEventListener("mousedown", onDown); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp);
                 if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } if (window.__isletTest) window.__isletTest.peek = null;
             },
@@ -746,6 +777,6 @@
     if (window.GameHub) GameHub.register({
         id: "islet", name: "꼬마 섬마을", group: "퍼즐", icon, start, keepOnEsc: true,
         desc: "육각 타일을 맞대어 놓아 섬마을을 넓혀 가는 게임 — 숲 · 집 · 밭 · 물 · 기찻길을 이어 점수를 얻음 · 서바이벌/무한",
-        help: "빈 칸(흰 육각)을 눌러 오른쪽 아래 더미의 맨 위 타일을 놓습니다. R · Space · 오른쪽 누르기 · 미리보기 타일 양옆의 ⟲ ⟳ 단추: 타일 돌리기 (Shift+R 반대로)\n이웃 변과 같은 종류로 맞추면 변마다 10점 (초록 구슬 = 맞음 · 회색 = 안 맞음 · 빨강 = 놓을 수 없음). 물과 기찻길은 같은 것끼리만 이어짐\n여섯 변이 모두 맞은 타일 = 완벽 +60점, 서바이벌에서는 타일 +1\n깃발 의뢰(예: 숲 3/7): 그 종류로 이어진 타일 수를 채우면 점수와 타일 +5\n합체: 집 5장이 이어지면 광장 · 10장 시장 · 16장 시계탑, 밭 6장 큰 풍차, 숲 8장 천년나무 (+50점, 서바이벌 타일 +2)\n장식: 깃발 의뢰를 이룰 때마다 장식 1개 — C 를 누르고 놓인 타일을 누르면 놓임 (+30점)\n마을(집 3장↑)이 커지면 주민 · 고양이 · 강아지가, 숲(4장↑)이 커지면 사슴 · 새가 나타남 · 기찻길이 이어지면 기차가, 물길이 이어지면 돛단배가 다니고 풍차 날개가 돎 · 낮에는 풀밭에 나비, 밤에는 숲에 반딧불이 · 풀밭에는 양 떼, 물길에는 오리와 뛰는 물고기 · 하늘에는 열기구, 섬 위로 구름 그림자 · 의뢰를 이루거나 합체가 되면 불꽃 · 동물과 주민을 누르면 폴짝 뛰며 반응 · 집이 있는 기찻길에는 간이역, 물길 가에는 나루터, 호숫가에는 등대 · 비가 오면 빗소리 · 낮밤과 날씨(맑음 · 흐림 · 비)가 플레이 도중 바뀌고 밤에는 창문에 불이 켜짐\n서바이벌: 타일 더미(처음 40장)가 떨어지면 끝 · P 타일 버리기 / 무한: 더미가 줄지 않음 (P = 다른 타일 뽑기)\n왼쪽 끌기: 화면 옮기기 · 오른쪽 끌기 · Q E: 돌려 보기 · 휠 · + −: 확대 · WASD 이동\n폰 · 태블릿: 빈 칸을 눌러 미리 보고, 타일 양옆 ⟲ ⟳ 로 돌린 뒤 한 번 더 눌러 놓기 · 한 손가락 끌기 = 화면 옮기기 · 두 손가락 = 확대/돌려 보기 · 돌리기 등은 아래 단추\nZ 되돌리기(10번) · H 타일 보관(넣어 둔 타일과 바꾸기, 타일 하나 놓을 때마다 한 번) · Y 시간 속도 · G 새 게임(모드 고르기: 서바이벌 · 무한 · 오늘의 섬 — 그날은 누구에게나 같은 차례로 타일이 나옴, 테마가 바뀜) · L 저사양\n소리: CC0 (games/islet/CREDITS.md) · 그래픽: three.js (MIT)",
+        help: "빈 칸(흰 육각)을 눌러 오른쪽 아래 더미의 맨 위 타일을 놓습니다. R · Space · 오른쪽 누르기 · 미리보기 타일 양옆의 ⟲ ⟳ 단추: 타일 돌리기 (Shift+R 반대로)\n이웃 변과 같은 종류로 맞추면 변마다 10점 (초록 구슬 = 맞음 · 회색 = 안 맞음 · 빨강 = 놓을 수 없음). 물과 기찻길은 같은 것끼리만 이어짐\n여섯 변이 모두 맞은 타일 = 완벽 +60점, 서바이벌에서는 타일 +1\n깃발 의뢰(예: 숲 3/7): 그 종류로 이어진 타일 수를 채우면 점수와 타일 +5\n합체: 집 5장이 이어지면 광장 · 10장 시장 · 16장 시계탑, 밭 6장 큰 풍차, 숲 8장 천년나무 (+50점, 서바이벌 타일 +2)\n장식: 깃발 의뢰를 이룰 때마다 장식 1개 — C 를 누르고 놓인 타일을 누르면 놓임 (+30점)\n마을(집 3장↑)이 커지면 주민 · 고양이 · 강아지가, 숲(4장↑)이 커지면 사슴 · 새가 나타남 · 기찻길이 이어지면 기차가, 물길이 이어지면 돛단배가 다니고 풍차 날개가 돎 · 낮에는 풀밭에 나비, 밤에는 숲에 반딧불이 · 풀밭에는 양 떼, 물길에는 오리와 뛰는 물고기 · 하늘에는 열기구, 섬 위로 구름 그림자 · 의뢰를 이루거나 합체가 되면 불꽃 · 동물과 주민을 누르면 폴짝 뛰며 반응 · 집이 있는 기찻길에는 간이역, 물길 가에는 나루터, 호숫가에는 등대 · 비가 오면 빗소리 · '소리' 단추: 배경음악(처음 30%) · 효과음 크기 조절 · 낮밤과 날씨(맑음 · 흐림 · 비)가 플레이 도중 바뀌고 밤에는 창문에 불이 켜짐\n서바이벌: 타일 더미(처음 40장)가 떨어지면 끝 · P 타일 버리기 / 무한: 더미가 줄지 않음 (P = 다른 타일 뽑기)\n왼쪽 끌기: 화면 옮기기 · 오른쪽 끌기 · Q E: 돌려 보기 · 휠 · + −: 확대 · WASD 이동\n폰 · 태블릿: 빈 칸을 눌러 미리 보고, 타일 양옆 ⟲ ⟳ 로 돌린 뒤 한 번 더 눌러 놓기 · 한 손가락 끌기 = 화면 옮기기 · 두 손가락 = 확대/돌려 보기 · 돌리기 등은 아래 단추\nZ 되돌리기(10번) · H 타일 보관(넣어 둔 타일과 바꾸기, 타일 하나 놓을 때마다 한 번) · Y 시간 속도 · G 새 게임(모드 고르기: 서바이벌 · 무한 · 오늘의 섬 — 그날은 누구에게나 같은 차례로 타일이 나옴, 테마가 바뀜) · L 저사양\n소리 · 음악: CC0 + Creative Claw 로 만든 것 (games/islet/CREDITS.md) · 그래픽: three.js (MIT)",
     });
 })();
