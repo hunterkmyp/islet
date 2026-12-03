@@ -486,13 +486,13 @@
             const qf = p.x / 1.5, rf = p.z / S3 - qf / 2; let x = qf, z = rf, y = -x - z, rx = Math.round(x), ry = Math.round(y), rz = Math.round(z); const dx = Math.abs(rx - x), dy = Math.abs(ry - y), dz = Math.abs(rz - z);
             if (dx > dy && dx > dz) rx = -ry - rz; else if (dy <= dz) rz = -rx - ry; return { q: rx, r: rz };
         }
-        let drag = null;
+        let drag = null, rotBox = null;
         const onDown = (e) => { if (errMsg || !renderer) return; sndInit(); e.preventDefault(); drag = { b: e.button, x: e.clientX, y: e.clientY, moved: 0 }; };
         const onMove = (e) => {
             if (!renderer) return;
             if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
                 if (drag.moved > 6) { if (drag.b === 0) { const k = camS.dist * 0.0016, c = Math.cos(camS.yaw), s = Math.sin(camS.yaw); camS.tx = clamp(camS.tx - (dx * c + dy * s) * k, -90, 90); camS.tz = clamp(camS.tz - (-dx * s + dy * c) * k, -90, 90); } else { camS.yaw -= dx * 0.008; camS.pitch = clamp(camS.pitch + dy * 0.005, 0.35, 1.35); } return; } }
-            if (e.target === glc) hover = cellAt(e);
+            if (e.target === glc) { const b = glc.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top; if (!(rotBox && mx > rotBox.l && mx < rotBox.r && my > rotBox.t && my < rotBox.b)) hover = cellAt(e); }
         };
         const onUp = (e) => { if (!drag) return; const d = drag; drag = null; if (d.moved > 6 || ovKeys) return; if (d.b === 2) turn(1); else if (d.b === 0) { const c = cellAt(e); if (c) { if (decoMode) placeDeco(c); else place(c.q, c.r); } } };
         const onWheel = (e) => { e.preventDefault(); camS.dist = clamp(camS.dist * (e.deltaY > 0 ? 1.1 : 0.9), 7, 70); };
@@ -528,9 +528,10 @@
                 const ge = q("gain"); if (gain && hover && ghost.visible && !drag) { proj(hx(hover.q), 1.3, hz(hover.q, hover.r), ge); ge.textContent = gain.bad || `+${gain.v}점` + (gain.all && gain.v ? " ✓" : ""); ge.style.background = gain.bad ? "#ffe0e0" : gain.v ? "#dff5e4" : "#f0eef4"; ge.style.color = gain.bad ? "#c83a3a" : gain.v ? "#2a8a44" : "#6a6478"; } else ge.style.display = "none";
                 const bl = q("rl"), br = q("rr");
                 if (hover && ghost.visible && !W.over && !decoMode && !ovKeys) {
-                    const cx = hx(hover.q), cz = hz(hover.q, hover.r), yc = Math.cos(camS.yaw) * 0.95, ys = Math.sin(camS.yaw) * 0.95; proj(cx - yc, TOP, cz + ys, bl); proj(cx + yc, TOP, cz - ys, br);
-                    const xl = parseFloat(bl.style.left), xr = parseFloat(br.style.left); if (xr - xl < 104) { const mid = (xl + xr) / 2; bl.style.left = (mid - 52) + "px"; br.style.left = (mid + 52) + "px"; }
-                } else { bl.style.display = "none"; br.style.display = "none"; }
+                    const cx = hx(hover.q), cz = hz(hover.q, hover.r), yc = Math.cos(camS.yaw), ys = Math.sin(camS.yaw); proj(cx - yc, TOP, cz + ys, bl); proj(cx + yc, TOP, cz - ys, br);
+                    const x0 = parseFloat(bl.style.left), x1 = parseFloat(br.style.left), mid = (x0 + x1) / 2, half = Math.max(58, (x1 - x0) / 2 + 32), xa = clamp(mid - half, 28, wrap.clientWidth - 28), xb = clamp(mid + half, 28, wrap.clientWidth - 28); bl.style.left = xa + "px"; br.style.left = xb + "px";
+                    rotBox = bl.style.display === "none" ? null : { l: xa - 26, r: xb + 26, t: Math.min(parseFloat(bl.style.top), parseFloat(br.style.top)) - 26, b: Math.max(parseFloat(bl.style.top), parseFloat(br.style.top)) + 26 };
+                } else { bl.style.display = "none"; br.style.display = "none"; rotBox = null; }
                 if (msgT > 0) { msgT -= dt; if (msgT <= 0) q("msg").style.display = "none"; }
                 if (saveT > 0) { saveT -= dt; if (saveT <= 0) save(); }
                 q("info").textContent = `${W.mode === "sur" ? "서바이벌" : "무한"} · ${TH().name} 섬 · ${clockText()} · ${wx === "rain" && TH().name === "설원" ? "눈보라" : WXN[wx]} · 점수 ${W.score} · 타일 ${tiles.size}장` + (W.mode === "sur" ? ` · 최고 ${opts.bestS | 0}` : "");
