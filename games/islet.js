@@ -60,6 +60,8 @@
 <div data-msg style="position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:8px 16px;border-radius:12px;background:rgba(42,38,53,.85);color:#fff;font-size:19px;display:none;white-space:nowrap"></div>
 <div data-bub style="position:absolute;inset:0"></div>
 <div data-gain style="position:absolute;transform:translate(-50%,-100%);padding:4px 10px;border-radius:10px;font-size:18px;font-weight:800;white-space:nowrap;display:none;box-shadow:0 2px 6px rgba(0,0,0,.15)"></div>
+<button type="button" data-rl aria-label="왼쪽으로 돌리기" style="position:absolute;transform:translate(-50%,-50%);width:46px;height:46px;padding:0;border:none;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:28px;font-weight:800;line-height:46px;color:#2a2635;cursor:pointer;pointer-events:auto;touch-action:manipulation;display:none">⟲</button>
+<button type="button" data-rr aria-label="오른쪽으로 돌리기" style="position:absolute;transform:translate(-50%,-50%);width:46px;height:46px;padding:0;border:none;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:28px;font-weight:800;line-height:46px;color:#2a2635;cursor:pointer;pointer-events:auto;touch-action:manipulation;display:none">⟳</button>
 <div data-pile style="position:absolute;right:14px;bottom:14px;width:190px;padding:12px;border-radius:16px;background:rgba(255,255,255,.9);text-align:center;font-size:16px;line-height:1.45">
   <canvas data-cur width="170" height="150" style="width:170px;height:150px"></canvas>
   <div data-pilet></div>
@@ -198,6 +200,7 @@
         }
         function showOv(html, btns) { const ov = q("ov"); ovKeys = btns.map((b) => b[0]); ov.innerHTML = html + btns.map(([a, t]) => `<button type="button" data-a="${a}" style="margin:8px 4px 0;font-size:18px;font-weight:700;padding:10px 16px;border-radius:12px;border:none;background:${a === "x" ? "#e4def2" : "#ffe3ef"};color:#2a2635;cursor:pointer">${t}</button>`).join(""); ov.style.display = ""; }
         function ovAct(a) { q("ov").style.display = "none"; ovKeys = null; if (a === "sur" || a === "inf") startGame(a); else if (a === "cont") { W.mode = "inf"; W.over = false; saveT = 0.3; say("무한 모드로 이어 갑니다"); } }
+        q("rl").addEventListener("click", () => { sndInit(); turn(-1); }); q("rr").addEventListener("click", () => { sndInit(); turn(1); });
         q("ov").addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) ovAct(b.dataset.a); });
         function newGame() {
             if (ovKeys && W && !W.over) { q("ov").style.display = "none"; ovKeys = null; return; }
@@ -497,7 +500,7 @@
         // 터치: 한 손가락 끌기 = 화면 옮기기 · 두 손가락 = 확대/돌려 보기 · 빈 칸을 누르면 미리보기, 같은 칸을 한 번 더 누르면 놓기
         let tch = null, touchUsed = false;
         const two = (t) => { const dx = t[1].clientX - t[0].clientX, dy = t[1].clientY - t[0].clientY; return { n: 2, d: Math.hypot(dx, dy) || 1, a: Math.atan2(dy, dx), moved: 99 }; };
-        const onTS = (e) => { if (errMsg || !renderer) return; sndInit(); e.preventDefault(); const t = e.touches; if (!touchUsed) { touchUsed = true; say("빈 칸을 눌러 미리 보고, 한 번 더 눌러 놓으세요", 4); } tch = t.length >= 2 ? two(t) : { n: 1, x: t[0].clientX, y: t[0].clientY, moved: 0 }; };
+        const onTS = (e) => { if (errMsg || !renderer) return; sndInit(); e.preventDefault(); const t = e.touches; if (!touchUsed) { touchUsed = true; say("빈 칸을 눌러 미리 보고, 양옆 ⟲ ⟳ 로 돌린 뒤 한 번 더 눌러 놓으세요", 5); } tch = t.length >= 2 ? two(t) : { n: 1, x: t[0].clientX, y: t[0].clientY, moved: 0 }; };
         const onTM = (e) => {
             if (!tch) return; e.preventDefault(); const t = e.touches;
             if (t.length >= 2) { const n = two(t); if (tch.n === 2) { camS.dist = clamp(camS.dist * tch.d / n.d, 7, 70); let da = n.a - tch.a; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; camS.yaw -= da; } tch = n; return; }
@@ -523,6 +526,11 @@
                 for (const g of gulls) { g.a += g.sp * dt; g.f += dt * 9; g.g.position.set(camS.tx + g.cx + Math.cos(g.a) * g.r, g.y + Math.sin(g.f * 0.2) * 0.3, camS.tz + g.cz + Math.sin(g.a) * g.r); g.g.rotation.y = -g.a + (g.sp > 0 ? Math.PI : 0); const fl = Math.sin(g.f) * 0.5; g.pl.rotation.z = fl; g.pr.rotation.z = -fl; }
                 renderer.render(scene, cam);
                 const ge = q("gain"); if (gain && hover && ghost.visible && !drag) { proj(hx(hover.q), 1.3, hz(hover.q, hover.r), ge); ge.textContent = gain.bad || `+${gain.v}점` + (gain.all && gain.v ? " ✓" : ""); ge.style.background = gain.bad ? "#ffe0e0" : gain.v ? "#dff5e4" : "#f0eef4"; ge.style.color = gain.bad ? "#c83a3a" : gain.v ? "#2a8a44" : "#6a6478"; } else ge.style.display = "none";
+                const bl = q("rl"), br = q("rr");
+                if (hover && ghost.visible && !W.over && !decoMode && !ovKeys) {
+                    const cx = hx(hover.q), cz = hz(hover.q, hover.r), yc = Math.cos(camS.yaw) * 0.95, ys = Math.sin(camS.yaw) * 0.95; proj(cx - yc, TOP, cz + ys, bl); proj(cx + yc, TOP, cz - ys, br);
+                    const xl = parseFloat(bl.style.left), xr = parseFloat(br.style.left); if (xr - xl < 104) { const mid = (xl + xr) / 2; bl.style.left = (mid - 52) + "px"; br.style.left = (mid + 52) + "px"; }
+                } else { bl.style.display = "none"; br.style.display = "none"; }
                 if (msgT > 0) { msgT -= dt; if (msgT <= 0) q("msg").style.display = "none"; }
                 if (saveT > 0) { saveT -= dt; if (saveT <= 0) save(); }
                 q("info").textContent = `${W.mode === "sur" ? "서바이벌" : "무한"} · ${TH().name} 섬 · ${clockText()} · ${wx === "rain" && TH().name === "설원" ? "눈보라" : WXN[wx]} · 점수 ${W.score} · 타일 ${tiles.size}장` + (W.mode === "sur" ? ` · 최고 ${opts.bestS | 0}` : "");
