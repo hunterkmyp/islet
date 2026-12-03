@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#8ec9ee">
+<title>꼬마 섬마을</title>
+<meta name="description" content="육각 타일을 맞대어 놓아 섬마을을 넓혀 가는 게임">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8ec9ee; font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  #app { position: fixed; inset: 0; display: flex; }
+  #helpBtn { position: fixed; right: 10px; top: 10px; z-index: 5; width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(255,255,255,.88); font-size: 20px; font-weight: 800; color: #2a2635; cursor: pointer; }
+  #help { position: fixed; inset: 0; z-index: 10; display: none; background: rgba(30,28,40,.55); align-items: center; justify-content: center; }
+  #help > div { background: #fff; border-radius: 16px; padding: 20px 22px; max-width: 640px; width: 86%; max-height: 80%; overflow: auto; font-size: 15px; line-height: 1.65; color: #2a2635; white-space: pre-line; }
+  #help small { display: block; margin-top: 12px; opacity: .65; white-space: normal; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<button id="helpBtn" type="button" aria-label="게임 방법">?</button>
+<div id="help"><div><b style="font-size:20px">꼬마 섬마을 — 게임 방법</b>
+<span id="helpText"></span><small>그래픽: three.js (MIT, games/racer3d/LICENSE-three.txt) · 소리: CC0 (games/islet/CREDITS.md) · 눌러서 닫기</small></div></div>
+<script>
+// 게임 모음(hub) 없이 이 게임만 띄우는 작은 껍데기
+window.Chip = { sfx() {}, play() {}, stop() {}, mute() {}, isMuted() { return false; } };
+window.GameHub = { register(g) { window.__game = g; } };
+</script>
+<script src="games/islet.js"></script>
+<script>
+(function () {
+  const g = window.__game, el = document.getElementById("app");
+  const inst = g.start({ el, status() {}, sfx() {}, score() {}, record() {} });
+  addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; inst.key && inst.key(e); });
+  addEventListener("keyup", (e) => { inst.keyup && inst.keyup(e); });
+  addEventListener("pagehide", () => { try { inst.stop && inst.stop(); } catch (e) {} });
+  const help = document.getElementById("help"); document.getElementById("helpText").textContent = "\n" + g.help;
+  document.getElementById("helpBtn").onclick = () => { help.style.display = "flex"; }; help.onclick = () => { help.style.display = "none"; };
+})();
+</script>
+</body>
+</html>
