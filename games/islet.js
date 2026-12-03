@@ -217,7 +217,7 @@
             const sm = w < 720, pile = q("pile"), info = q("info"), ov = q("ov");   // 폰처럼 좁은 화면: 판 · 단추를 줄임
             pile.style.transform = sm ? "scale(.68)" : ""; pile.style.transformOrigin = "bottom right"; pile.style.right = sm ? "6px" : "14px"; pile.style.bottom = sm ? "6px" : "14px";
             bar.style.left = sm ? "6px" : "50%"; bar.style.bottom = sm ? "6px" : "12px"; bar.style.transform = sm ? "scale(.82)" : "translateX(-50%)"; bar.style.transformOrigin = "bottom left"; bar.style.flexWrap = sm ? "wrap" : "nowrap"; bar.style.maxWidth = sm ? "calc(122% - 190px)" : "";
-            info.style.fontSize = sm ? "13px" : "20px"; info.style.maxWidth = sm ? "94%" : ""; q("msg").style.fontSize = sm ? "14px" : "19px"; q("msg").style.top = sm ? "44px" : "12px"; ov.style.boxSizing = "border-box"; ov.style.width = sm ? "92%" : ""; ov.style.fontSize = sm ? "16px" : "19px"; }
+            info.style.fontSize = sm ? "13px" : "20px"; info.style.maxWidth = sm ? "calc(100% - 84px)" : ""; q("msg").style.fontSize = sm ? "14px" : "19px"; q("msg").style.top = sm ? "44px" : "12px"; ov.style.boxSizing = "border-box"; ov.style.width = sm ? "92%" : ""; ov.style.fontSize = sm ? "16px" : "19px"; }
         const ro = new ResizeObserver(fit); ro.observe(wrap);
         function mtx(x, y, z, ry, sx, sy, sz, rx, rz) { const m = new T.Matrix4(); m.compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx, sy, sz)); return m; }
         // 모양 합치기: [모양, 행렬, 색, 재질 번호(0 = 꼭짓점 색만), 무늬 좌표 방식] 목록 → BufferGeometry 하나. 재질 번호가 있으면 번호별 묶음(group)을 만듦
@@ -242,10 +242,10 @@
             geo.computeBoundingSphere(); return geo;
         }
         // 땅 무늬 재질: 0 물체(색만) · 1 풀 · 2 숲 바닥 · 3 마을 바닥 · 4 물 · 5 자갈 · 6~8 밭 · 9 타일 옆면 · 10 돌바닥. 무늬는 테마별 games/islet/tex-N.js (없으면 단색)
-        const MATN = ["", "g", "f", "v", "w", "r", "d", "d2", "d3", "s", "c"], texCache = {}; let mats = null, matsG = null;
+        const MATN = ["", "g", "f", "v", "w", "r", "d", "d2", "d3", "s", "c"], texCache = {}; let mats = null, matsG = null, texVer = 0;
         function applyTheme() {
             const n = W.theme | 0, th = TH(), fb = [0xffffff, th.g[3], th.g[4], 0xd8c8a8, 0x4aa8e0, 0xa89a80, FIELD[0], FIELD[1], FIELD[2], 0xb89a6a, 0xdcd6cc];
-            const put = (tx) => { for (const arr of [mats, matsG]) for (let i = 1; i < MATN.length; i++) { const t = tx && tx[MATN[i]]; arr[i].map = t || null; arr[i].color.set(t ? 0xffffff : fb[i]); arr[i].needsUpdate = true; } };
+            const put = (tx) => { texVer++; for (const arr of [mats, matsG]) for (let i = 1; i < MATN.length; i++) { const t = tx && tx[MATN[i]]; arr[i].map = t || null; arr[i].color.set(t ? 0xffffff : fb[i]); arr[i].needsUpdate = true; } };
             const ready = () => {
                 const D = window.ISLET_TEX && window.ISLET_TEX[n]; if (!D || !alive) return;
                 if (texCache[n]) { if ((W.theme | 0) === n) put(texCache[n]); return; }
@@ -264,7 +264,7 @@
             G.box = new T.BoxGeometry(1, 1, 1).toNonIndexed(); G.cone4 = new T.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).toNonIndexed(); G.cone8 = new T.ConeGeometry(0.5, 1, 8, 1).toNonIndexed(); G.cyl = new T.CylinderGeometry(0.5, 0.5, 1, 10, 1).toNonIndexed();
             G.hex = new T.CylinderGeometry(1, 1, 1, 6, 1).rotateY(Math.PI / 6).toNonIndexed();
             { const c = Math.cos(Math.PI / 3), s = Math.sin(Math.PI / 3), g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array([0, 0, 0, c, 0, s, 1, 0, 0]), 3)); g.setAttribute("normal", new T.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); G.wedge = g; }   // 변 0 의 세모 (가운데 → 60도 모서리 → 0도 모서리)
-            mats = MATN.map(() => new T.MeshLambertMaterial({ vertexColors: true })); matsG = MATN.map(() => new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false })); mat = mats;
+            mats = MATN.map(() => new T.MeshLambertMaterial({ vertexColors: true })); matsG = MATN.map(() => new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.82 })); mat = mats;
             { const g = new T.CylinderGeometry(0.5, 0.5, 1, 3).rotateX(-Math.PI / 2).translate(0, 0.25, 0).scale(1 / 0.866, 1 / 0.75, 1).toNonIndexed(); g.computeVertexNormals(); G.prism = g; }   // 박공지붕 (밑변 1 · 높이 1 · 길이 1, 용마루는 z 방향)
             G.ico = new T.IcosahedronGeometry(0.5, 0); if (G.ico.index) G.ico = G.ico.toNonIndexed();
             slotM = new T.InstancedMesh(new T.CylinderGeometry(0.93, 0.93, 0.04, 6).rotateY(Math.PI / 6), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }), 900); slotM.count = 0; slotM.frustumCulled = false; scene.add(slotM);
@@ -439,13 +439,34 @@
             markM.count = n; markM.instanceMatrix.needsUpdate = true; markM.instanceColor.needsUpdate = true;
             gain = f.bad ? { bad: "물 · 기찻길이 안 맞음" } : { v: f.m * 10, all: f.m === f.n };
         }
+        // 타일 더미 판: 판에 놓일 모습 그대로(같은 모양 · 무늬 · 돌린 방향 · 보는 방향) 작은 3D 그림으로 그려 넣음
+        let pv = null;
+        function prevInit() {
+            const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xffffff, 0x8a8a7a, 1.7)); const dl = new T.DirectionalLight(0xfff2dc, 1.8); dl.position.set(3, 6, 4); sc.add(dl);
+            const cam2 = new T.PerspectiveCamera(30, 340 / 300, 0.1, 50), rt = new T.WebGLRenderTarget(680, 600), tile = new T.Mesh(new T.BufferGeometry(), mats); sc.add(tile);
+            const slabG = mergeParts([[G.hex, mtx(0, 0.15, 0, 0, 0.985, 0.3, 0.985), 0xffffff, 9, { own: 3 }], [G.hex, mtx(0, TOP, 0, 0, 0.985, 0.006, 0.985), 0xffffff, 1, {}]]), slabs = [];
+            for (let i = 1; i <= 6; i++) { const m = new T.Mesh(slabG, mats); m.position.y = -0.34 * i; sc.add(m); slabs.push(m); }
+            const lut = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) { const c = i / 255; lut[i] = Math.round((c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055) * 255); }   // 선형 → sRGB
+            const tmp = document.createElement("canvas"); tmp.width = 680; tmp.height = 600;
+            pv = { sc, cam2, rt, tile, slabs, lut, tmp, buf: new Uint8Array(680 * 600 * 4) };
+        }
+        function prevDraw(e, seed, nSlab, dist, lookY) {   // 타일 하나를 그려 pv.tmp(680×600)에 담음
+            pv.tile.geometry.dispose(); pv.tile.geometry = tileGeo(e, seed, null, null, 0, 0); pv.slabs.forEach((m, i) => { m.visible = i < nSlab; });
+            const cp = Math.cos(camS.pitch); pv.cam2.position.set(Math.sin(camS.yaw) * cp * dist, lookY + Math.sin(camS.pitch) * dist, Math.cos(camS.yaw) * cp * dist); pv.cam2.lookAt(0, lookY, 0);
+            const oc = new T.Color(); renderer.getClearColor(oc); const oa = renderer.getClearAlpha();
+            renderer.setRenderTarget(pv.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(pv.sc, pv.cam2); renderer.readRenderTargetPixels(pv.rt, 0, 0, 680, 600, pv.buf); renderer.setRenderTarget(null); renderer.setClearColor(oc, oa);
+            const g = pv.tmp.getContext("2d"), im = g.createImageData(680, 600), d = im.data, b = pv.buf, L = pv.lut;
+            for (let y = 0; y < 600; y++) { let o = y * 2720, i = (599 - y) * 2720; for (let x = 0; x < 680; x++, o += 4, i += 4) { d[o] = L[b[i]]; d[o + 1] = L[b[i + 1]]; d[o + 2] = L[b[i + 2]]; d[o + 3] = b[i + 3]; } }
+            g.putImageData(im, 0, 0);
+        }
         function updPile() {
-            const k = W.mode + W.over + W.stack + W.cur.s + W.next.s + curRot + W.theme; if (k === pileKey) return; pileKey = k;
-            const cv = q("cur"), g = cv.getContext("2d"); g.clearRect(0, 0, 170, 150);
-            const hex = (cx, cy, R, e, al) => { g.globalAlpha = al; for (let i = 0; i < 6; i++) { const a0 = i * Math.PI / 3, a1 = a0 + Math.PI / 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a0) * R, cy + Math.sin(a0) * R); g.lineTo(cx + Math.cos(a1) * R, cy + Math.sin(a1) * R); g.closePath(); g.fillStyle = e[i] === "G" ? "#" + TH().g[3].toString(16).padStart(6, "0") : UI[e[i]]; g.fill(); g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 1.5; g.stroke(); } g.globalAlpha = 1; };
-            const n = W.mode === "sur" ? Math.min(8, Math.max(0, W.stack - 1)) : 8; for (let i = n; i >= 1; i--) { g.fillStyle = i % 2 ? "#b89a6a" : "#a08458"; g.beginPath(); for (let j = 0; j < 6; j++) { const a = j * Math.PI / 3; g.lineTo(70 + Math.cos(a) * 52, 78 + i * 6 + Math.sin(a) * 52 * 0.55); } g.closePath(); g.fill(); }
-            g.save(); g.translate(70, 72); g.scale(1, 0.62); hex(0, 0, 56, rot(W.cur.e, curRot), 1); g.restore(); hex(142, 26, 22, W.next.e, 0.85);
-            q("pilet").innerHTML = `<b>${W.mode === "sur" ? "남은 타일" : "무한 모드"}</b> ` + (W.mode === "sur" ? `<b style="font-size:26px;color:${W.stack <= 5 ? "#d8474a" : "#2a2635"}">${Math.max(0, W.stack)}</b>` : "∞") + `<br><span style="font-size:13px;opacity:.7">작은 것 = 다음 타일<br>R · 오른쪽 누르기: 돌리기</span>`;
+            const k = W.mode + W.over + W.stack + W.cur.s + W.next.s + curRot + W.theme + "|" + texVer + "|" + Math.round(camS.yaw * 10) + "|" + Math.round(camS.pitch * 10); if (k === pileKey) return; pileKey = k;
+            if (!pv) prevInit();
+            const cv = q("cur"); if (cv.width !== 340) { cv.width = 340; cv.height = 300; } const g = cv.getContext("2d"); g.clearRect(0, 0, 340, 300); g.imageSmoothingQuality = "high";
+            const n = W.mode === "sur" ? Math.min(6, Math.max(0, W.stack - 1)) : 6;
+            prevDraw(rot(W.cur.e, curRot), W.cur.s, Math.min(n, 4), 5.3, -0.45); g.drawImage(pv.tmp, 0, 0, 680, 600, -24, 6, 340, 300);
+            prevDraw(W.next.e, W.next.s, 0, 4.4, 0.25); g.globalAlpha = 0.95; g.drawImage(pv.tmp, 0, 0, 680, 600, 222, -6, 126, 111); g.globalAlpha = 1;
+            q("pilet").innerHTML = `<b>${W.mode === "sur" ? "남은 타일" : "무한 모드"}</b> ` + (W.mode === "sur" ? `<b style="font-size:26px;color:${W.stack <= 5 ? "#d8474a" : "#2a2635"}">${Math.max(0, W.stack)}</b>` : "∞") + `<br><span style="font-size:13px;opacity:.7">오른쪽 위 작은 것 = 다음 타일<br>놓일 모습 그대로 보임</span>`;
         }
 
         // ---- 카메라 · 마우스
