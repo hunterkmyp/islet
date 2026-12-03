@@ -1,6 +1,7 @@
 // games/islet.js — 꼬마 섬마을 (육각 타일 판): 육각 타일을 맞대어 놓아 섬마을을 넓혀 가는 게임
 //   타일 한 장의 여섯 변마다 풀밭 · 숲 · 집 · 밭 · 물 · 기찻길 중 하나. 이웃 변과 같은 종류로 맞추면 점수, 여섯 변을 다 맞추면 완벽(+타일)
 //   서바이벌: 오른쪽 타일 더미가 떨어지면 끝 / 무한: 더미가 줄지 않음 · 테마(초원 · 벚꽃 · 단풍 · 설원)는 새 게임마다 바뀜
+//   땅 무늬: games/islet/tex-0~3.js (Gemini 로 만든 그림을 이음매 없는 256px 무늬로 가공)
 //   그래픽: games/racer3d/three3d.js (three.js 0.170.0, MIT) · 그림은 모두 코드로 만듦 · 대사 games/islet/dlg.js · 소리 games/islet/sfx.js (CC0)
 "use strict";
 (function () {
@@ -115,19 +116,19 @@
             refreshSlots(); ghostKey = "";
         }
         function addTile(t, pop) {
-            t.mesh = new T.Mesh(tileGeo(t.e, t.s, t.lm, t.deco), mat); t.wins = G.out.wins; t.chims = G.out.chims; t.mesh.position.set(hx(t.q), 0, hz(t.q, t.r)); t.mesh.castShadow = !opts.low; t.mesh.receiveShadow = true; scene.add(t.mesh);
+            t.mesh = new T.Mesh(tileGeo(t.e, t.s, t.lm, t.deco, hx(t.q), hz(t.q, t.r)), mat); t.wins = G.out.wins; t.chims = G.out.chims; t.mesh.position.set(hx(t.q), 0, hz(t.q, t.r)); t.mesh.castShadow = !opts.low; t.mesh.receiveShadow = true; scene.add(t.mesh);
             tiles.set(key(t.q, t.r), t); if (pop) { t.mesh.scale.setScalar(0.01); pops.push({ t, a: 0 }); }
             if (t.qt && !t.qd) mkFlag(t);
         }
         function startGame(mode) {
             const th = W ? ((W.theme | 0) + 1 + Math.floor(Math.random() * (THEMES.length - 1))) % THEMES.length : Math.floor(Math.random() * THEMES.length);
             W = newState(mode); W.theme = th; tod = 9; undo.length = 0; combo = 0; curRot = 0; decoMode = false; for (const k in ACT) ACT[k].l.length = 0; camS.tx = camS.tz = 0; camS.dist = 20;
-            if (scene) { mat.needsUpdate = true; loadTiles(W.tiles); } saveT = 0.3; pileKey = "";
+            if (scene) { applyTheme(); loadTiles(W.tiles); } saveT = 0.3; pileKey = "";
             say(mode === "sur" ? `서바이벌 시작 — ${TH().name} 섬 · 타일 ${START}장` : `무한 모드 — ${TH().name} 섬`, 3);
         }
         const isSur = () => W.mode === "sur" && !W.over;
         function pushUndo() { undo.push({ tiles: exportTiles(), stack: W.stack, score: W.score, cur: W.cur, next: W.next, rot: curRot, deco: W.deco | 0 }); if (undo.length > 10) undo.shift(); }
-        function rebuild(t) { t.mesh.geometry.dispose(); t.mesh.geometry = tileGeo(t.e, t.s, t.lm, t.deco); t.wins = G.out.wins; t.chims = G.out.chims; pops.push({ t, a: 0 }); }
+        function rebuild(t) { t.mesh.geometry.dispose(); t.mesh.geometry = tileGeo(t.e, t.s, t.lm, t.deco, hx(t.q), hz(t.q, t.r)); t.wins = G.out.wins; t.chims = G.out.chims; pops.push({ t, a: 0 }); }
         function toggleDeco() { if (!(W.deco | 0)) return say("장식이 없습니다 — 깃발 의뢰를 이루면 장식을 하나 받습니다", 3); decoMode = !decoMode; ghostKey = ""; say(decoMode ? `장식 놓기: 놓을 타일을 누르세요 (다음: ${DECON[DECOS[(W.decoN | 0) % DECOS.length]]}) · C 로 그만` : "타일 놓기로 돌아옴", 3); }
         function placeDeco(c) {
             const t = getT(c.q, c.r); if (!t) return say("장식은 이미 놓인 타일 위에 놓습니다"); if (t.deco) return say("이 타일에는 장식이 이미 있습니다");
@@ -210,7 +211,7 @@
             try { renderer = new T.WebGLRenderer({ canvas: glc, antialias: !opts.low, powerPreference: "high-performance" }); } catch (e) { errMsg = "3D 그래픽(WebGL)을 켤 수 없습니다: " + e.message; say(errMsg, 999); return; }
             renderer.setPixelRatio(opts.low ? 1 : Math.min(1.5, window.devicePixelRatio || 1)); renderer.shadowMap.enabled = !opts.low; renderer.shadowMap.type = T.PCFSoftShadowMap;
             build3d(); if (fresh) { W = newState("inf"); W.theme = Math.floor(Math.random() * THEMES.length); } tod = typeof W.tod === "number" ? W.tod : 9; prevHour = Math.floor(tod);
-            loadTiles(W.tiles); fit(); if (fresh) newGame(); raf = requestAnimationFrame(loop);
+            applyTheme(); loadTiles(W.tiles); fit(); if (fresh) newGame(); raf = requestAnimationFrame(loop);
         }).catch((e) => { errMsg = String(e.message || e); say(errMsg, 999); });
         function fit() { if (!renderer) return; const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
             const sm = w < 720, pile = q("pile"), info = q("info"), ov = q("ov");   // 폰처럼 좁은 화면: 판 · 단추를 줄임
@@ -219,22 +220,40 @@
             info.style.fontSize = sm ? "13px" : "20px"; info.style.maxWidth = sm ? "94%" : ""; q("msg").style.fontSize = sm ? "14px" : "19px"; q("msg").style.top = sm ? "44px" : "12px"; ov.style.boxSizing = "border-box"; ov.style.width = sm ? "92%" : ""; ov.style.fontSize = sm ? "16px" : "19px"; }
         const ro = new ResizeObserver(fit); ro.observe(wrap);
         function mtx(x, y, z, ry, sx, sy, sz, rx, rz) { const m = new T.Matrix4(); m.compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx, sy, sz)); return m; }
-        function mergeParts(parts) {
-            let n = 0; for (const p of parts) n += p[0].attributes.position.count;
-            const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), v = new T.Vector3(), nm = new T.Matrix3(), c = new T.Color();
-            let o = 0;
-            for (const [g, m, color] of parts) {
-                const P = g.attributes.position, Nn = g.attributes.normal; nm.getNormalMatrix(m); c.set(color);
+        // 모양 합치기: [모양, 행렬, 색, 재질 번호(0 = 꼭짓점 색만), 무늬 좌표 방식] 목록 → BufferGeometry 하나. 재질 번호가 있으면 번호별 묶음(group)을 만듦
+        //   무늬 좌표 방식: { own: n } = 모양이 가진 좌표(가로 n 번 반복) / { a: 각도 } 또는 {} = 위에서 본 세계 좌표(타일끼리 무늬가 이어짐)
+        function mergeParts(parts, ox, oz) {
+            const hasM = parts.some((p) => p[3]), ps = hasM ? parts.slice().sort((x, y) => (x[3] | 0) - (y[3] | 0)) : parts;
+            let n = 0; for (const p of ps) n += p[0].attributes.position.count;
+            const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), v = new T.Vector3(), nm = new T.Matrix3(), c = new T.Color(), geo = new T.BufferGeometry();
+            let o = 0, gs = 0, gm = ps.length ? ps[0][3] | 0 : 0;
+            for (const [g, m, color, mat, um] of ps) {
+                const mi = mat | 0; if (hasM && mi !== gm) { geo.addGroup(gs, o - gs, gm); gs = o; gm = mi; }
+                const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, ca = um && um.a ? Math.cos(um.a) : 1, sa = um && um.a ? Math.sin(um.a) : 0; nm.getNormalMatrix(m); c.set(color);
                 for (let i = 0; i < P.count; i++, o++) {
                     v.fromBufferAttribute(P, i).applyMatrix4(m); pos[o * 3] = v.x; pos[o * 3 + 1] = v.y; pos[o * 3 + 2] = v.z;
+                    if (um) { if (um.own) { uv[o * 2] = U.getX(i) * um.own; uv[o * 2 + 1] = U.getY(i); } else { const wx = v.x + (ox || 0), wz = v.z + (oz || 0); uv[o * 2] = (wx * ca + wz * sa) / 2.4; uv[o * 2 + 1] = (wz * ca - wx * sa) / 2.4; } }
                     v.fromBufferAttribute(Nn, i).applyMatrix3(nm).normalize(); nor[o * 3] = v.x; nor[o * 3 + 1] = v.y; nor[o * 3 + 2] = v.z;
                     col[o * 3] = c.r; col[o * 3 + 1] = c.g; col[o * 3 + 2] = c.b;
                 }
             }
-            const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(pos, 3)); geo.setAttribute("normal", new T.BufferAttribute(nor, 3)); geo.setAttribute("color", new T.BufferAttribute(col, 3));
+            if (hasM) geo.addGroup(gs, o - gs, gm);
+            geo.setAttribute("position", new T.BufferAttribute(pos, 3)); geo.setAttribute("normal", new T.BufferAttribute(nor, 3)); geo.setAttribute("color", new T.BufferAttribute(col, 3)); geo.setAttribute("uv", new T.BufferAttribute(uv, 2));
             geo.computeBoundingSphere(); return geo;
         }
-
+        // 땅 무늬 재질: 0 물체(색만) · 1 풀 · 2 숲 바닥 · 3 마을 바닥 · 4 물 · 5 자갈 · 6~8 밭 · 9 타일 옆면 · 10 돌바닥. 무늬는 테마별 games/islet/tex-N.js (없으면 단색)
+        const MATN = ["", "g", "f", "v", "w", "r", "d", "d2", "d3", "s", "c"], texCache = {}; let mats = null, matsG = null;
+        function applyTheme() {
+            const n = W.theme | 0, th = TH(), fb = [0xffffff, th.g[3], th.g[4], 0xd8c8a8, 0x4aa8e0, 0xa89a80, FIELD[0], FIELD[1], FIELD[2], 0xb89a6a, 0xdcd6cc];
+            const put = (tx) => { for (const arr of [mats, matsG]) for (let i = 1; i < MATN.length; i++) { const t = tx && tx[MATN[i]]; arr[i].map = t || null; arr[i].color.set(t ? 0xffffff : fb[i]); arr[i].needsUpdate = true; } };
+            const ready = () => {
+                const D = window.ISLET_TEX && window.ISLET_TEX[n]; if (!D || !alive) return;
+                if (texCache[n]) { if ((W.theme | 0) === n) put(texCache[n]); return; }
+                const tx = {}; Promise.all(Object.keys(D).map((k) => new Promise((ok) => { const im = new Image(), t = new T.Texture(im); t.wrapS = T.RepeatWrapping; t.wrapT = k === "s" ? T.ClampToEdgeWrapping : T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; im.onload = () => { t.needsUpdate = true; tx[k] = t; ok(); }; im.onerror = ok; im.src = D[k]; })))
+                    .then(() => { texCache[n] = tx; if (alive && (W.theme | 0) === n) put(tx); });
+            };
+            put(null); if (window.ISLET_TEX && window.ISLET_TEX[n]) ready(); else loadScript(BASE + "islet/tex-" + n + ".js").then(ready).catch(() => 0);
+        }
         function build3d() {
             scene = new T.Scene(); scene.background = new T.Color(0x9fd4f2); scene.fog = new T.Fog(0x9fd4f2, 60, opts.low ? 110 : 170);
             cam = new T.PerspectiveCamera(32, 1, 0.1, 400);
@@ -245,10 +264,12 @@
             G.box = new T.BoxGeometry(1, 1, 1).toNonIndexed(); G.cone4 = new T.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).toNonIndexed(); G.cone8 = new T.ConeGeometry(0.5, 1, 8, 1).toNonIndexed(); G.cyl = new T.CylinderGeometry(0.5, 0.5, 1, 10, 1).toNonIndexed();
             G.hex = new T.CylinderGeometry(1, 1, 1, 6, 1).rotateY(Math.PI / 6).toNonIndexed();
             { const c = Math.cos(Math.PI / 3), s = Math.sin(Math.PI / 3), g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array([0, 0, 0, c, 0, s, 1, 0, 0]), 3)); g.setAttribute("normal", new T.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); G.wedge = g; }   // 변 0 의 세모 (가운데 → 60도 모서리 → 0도 모서리)
-            mat = new T.MeshLambertMaterial({ vertexColors: true });
+            mats = MATN.map(() => new T.MeshLambertMaterial({ vertexColors: true })); matsG = MATN.map(() => new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false })); mat = mats;
+            { const g = new T.CylinderGeometry(0.5, 0.5, 1, 3).rotateX(-Math.PI / 2).translate(0, 0.25, 0).scale(1 / 0.866, 1 / 0.75, 1).toNonIndexed(); g.computeVertexNormals(); G.prism = g; }   // 박공지붕 (밑변 1 · 높이 1 · 길이 1, 용마루는 z 방향)
+            G.ico = new T.IcosahedronGeometry(0.5, 0); if (G.ico.index) G.ico = G.ico.toNonIndexed();
             slotM = new T.InstancedMesh(new T.CylinderGeometry(0.93, 0.93, 0.04, 6).rotateY(Math.PI / 6), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }), 900); slotM.count = 0; slotM.frustumCulled = false; scene.add(slotM);
             markM = new T.InstancedMesh(new T.SphereGeometry(0.13, 10, 8), new T.MeshBasicMaterial({ color: 0xffffff }), 6); markM.count = 0; markM.frustumCulled = false; markM.setColorAt(0, new T.Color(0xffffff)); scene.add(markM);
-            ghost = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false })); ghost.visible = false; scene.add(ghost);
+            ghost = new T.Mesh(new T.BufferGeometry(), matsG); ghost.visible = false; scene.add(ghost);
             fallM = new T.InstancedMesh(new T.BoxGeometry(0.09, 0.01, 0.07), new T.MeshBasicMaterial({ color: 0xffffff }), opts.low ? 40 : 90); fallM.visible = false; fallM.frustumCulled = false; scene.add(fallM);
             for (let k = 0; k < fallM.count; k++) fallA.push({ x: (Math.random() - 0.5) * 36, z: (Math.random() - 0.5) * 36, o: Math.random() * 9, sp: 0.5 + Math.random() * 0.6 });
             winM = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0xffe28a }), 1500); winM.count = 0; winM.visible = false;
@@ -266,28 +287,46 @@
             for (let k = 0; k < 6; k++) { const g = new T.Group(), body = new T.Mesh(new T.BoxGeometry(0.12, 0.08, 0.28), gm), wl = new T.Mesh(new T.BoxGeometry(0.42, 0.02, 0.14), gm), wr = wl.clone(); wl.position.x = -0.22; wr.position.x = 0.22; const pl = new T.Group(), pr = new T.Group(); pl.add(wl); pr.add(wr); g.add(body, pl, pr); g.scale.setScalar(0.6); scene.add(g); gulls.push({ g, pl, pr, cx: (Math.random() - 0.5) * 14, cz: (Math.random() - 0.5) * 14, r: 3 + Math.random() * 6, y: 3.5 + Math.random() * 2.5, a: Math.random() * 6.28, sp: (0.25 + Math.random() * 0.3) * (Math.random() < 0.5 ? -1 : 1), f: Math.random() * 6 }); }
         }
         // 타일 한 장의 모양: 밑판 + 변마다 종류에 맞는 꾸밈 (씨앗값으로 정해짐)
-        function tileGeo(e, seed, lm, deco) {
+        function tileGeo(e, seed, lm, deco, ox, oz) {
             const out = { wins: [], chims: [] }, A = (x, y, z, sx, sy, sz, col, g, ry, rx, rz) => P.push([g || G.box, mtx(x, TOP + y, z, ry || 0, sx, sy, sz, rx, rz), col]);
-            const r = rng(seed), pick = (a) => a[Math.floor(r() * a.length)], th = TH(), P = [], cnt = (t) => e.split(t).length - 1;
-            P.push([G.hex, mtx(0, 0.1, 0, 0, 0.985, 0.2, 0.985), 0xb89a6a]); P.push([G.hex, mtx(0, 0.25, 0, 0, 0.985, 0.1, 0.985), th.g[3]]);
-            const hub = cnt("R") ? "R" : cnt("T") ? "T" : null, fc = pick(FIELD);
+            const r = rng(seed), pick = (a) => a[Math.floor(r() * a.length)], th = TH(), P = [], cnt = (t) => e.split(t).length - 1, WH = 0xffffff;
+            P.push([G.hex, mtx(0, 0.15, 0, 0, 0.985, 0.3, 0.985), WH, 9, { own: 3 }]); P.push([G.hex, mtx(0, TOP, 0, 0, 0.985, 0.006, 0.985), WH, 1, {}]);   // 옆면(흙층) · 윗면(풀)
+            const hub = cnt("R") ? "R" : cnt("T") ? "T" : null, fm = 6 + Math.floor(r() * 3), conif = [0.5, 0.15, 0.4, 0.85][W.theme | 0] || 0.5;
             for (let k = 0; k < 6; k++) {
                 const a = (30 + 60 * k) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), t = e[k];
                 const L = (rho, tg, y, sx, sy, sz, col, g, ry) => P.push([g || G.box, mtx(ca * rho - sa * tg, y, sa * rho + ca * tg, -a + (ry || 0), sx, sy, sz), col]);
-                const wedge = (col, y) => P.push([G.wedge, mtx(0, y, 0, -k * Math.PI / 3, 0.97, 1, 0.97), col]);
-                if (t === "F") for (let i = 0; i < 3; i++) { const rho = 0.3 + r() * 0.5, tg = (r() - 0.5) * rho * 0.9, s = 0.75 + r() * 0.5, c = pick(th.tree); L(rho, tg, TOP + 0.06 * s, 0.05 * s, 0.12 * s, 0.05 * s, 0x7a5236); if (r() < 0.6) { L(rho, tg, TOP + 0.26 * s, 0.26 * s, 0.34 * s, 0.26 * s, c, G.cone8); L(rho, tg, TOP + 0.42 * s, 0.18 * s, 0.24 * s, 0.18 * s, c, G.cone8); } else L(rho, tg, TOP + 0.26 * s, 0.24 * s, 0.26 * s, 0.24 * s, c, G.cyl); }
-                else if (t === "H") { wedge(0xd8c8a8, TOP + 0.004); for (let i = 0; i < 2; i++) { const rho = 0.38 + i * 0.32 + r() * 0.06, tg = (i ? 1 : -1) * (0.08 + r() * 0.12) * (r() < 0.5 ? 1 : -1), ry = r() * 6.28, w = 0.19 + r() * 0.06, h = 0.14 + (r() < 0.3 ? 0.12 : 0); L(rho, tg, TOP + h / 2, w, h, w * 0.85, pick(WALL), G.box, ry); L(rho, tg, TOP + h + 0.07, w * 1.15, 0.14, w, pick(ROOF), G.cone4, ry);
-                    const X = ca * rho - sa * tg, Z = sa * rho + ca * tg; out.wins.push([X, TOP + h * 0.55, Z, -a + ry, w * 0.4, Math.min(0.07, h * 0.4), w * 0.85 + 0.015]);
-                    if (r() < 0.45) { P.push([G.box, mtx(X, TOP + h + 0.1, Z, 0, 0.035, 0.12, 0.035), 0xa05a4a]); out.chims.push([X, TOP + h + 0.18, Z]); } } }
-                else if (t === "W") { wedge(k % 2 ? fc : pick(FIELD), TOP + 0.006); for (let i = 0; i < 3; i++) L(0.3 + i * 0.2, 0, TOP + 0.012, 0.02, 0.012, 0.2 + i * 0.22, 0x9a7a3a); }
-                else if (t === "R") { if (cnt("R") >= 3) wedge(0x4aa8e0, TOP + 0.008); else L(0.433, 0, TOP + 0.006, 0.88, 0.012, 0.42, 0x4aa8e0); }
-                else if (t === "T") { L(0.433, 0, TOP + 0.01, 0.88, 0.02, 0.24, 0xa89a80); for (const tg of [-0.07, 0.07]) L(0.433, tg, TOP + 0.03, 0.88, 0.02, 0.025, 0x4a4a52); for (let i = 0; i < 4; i++) L(0.12 + i * 0.22, 0, TOP + 0.022, 0.05, 0.012, 0.22, 0x6a4a2a); }
-                else if (r() < 0.35) { const rho = 0.3 + r() * 0.5, tg = (r() - 0.5) * 0.3; L(rho, tg, TOP + 0.03, 0.1, 0.06, 0.1, pick([0xff7eb6, 0xfff1a8, 0xffffff, th.tree[0]]), G.cone8); }
+                const Lm = (rho, tg, y, sx, sy, sz, mi) => P.push([G.box, mtx(ca * rho - sa * tg, y, sa * rho + ca * tg, -a, sx, sy, sz), WH, mi, {}]);
+                const wedge = (mi, y, ra) => P.push([G.wedge, mtx(0, y, 0, -k * Math.PI / 3, 0.97, 1, 0.97), WH, mi, { a: ra || 0 }]);
+                if (t === "F") {
+                    wedge(2, TOP + 0.005);
+                    for (let i = 0; i < 4; i++) {   // 나무 4그루: 침엽수(원뿔 3단) 또는 활엽수(잎 덩어리 3개)
+                        const rho = 0.24 + r() * 0.6, tg = (r() - 0.5) * rho * 0.95, s = 0.7 + r() * 0.55, X = ca * rho - sa * tg, Z = sa * rho + ca * tg, c = pick(th.tree), c2 = pick(th.tree);
+                        P.push([G.cyl, mtx(X, TOP + 0.07 * s, Z, 0, 0.05 * s, 0.14 * s, 0.05 * s), 0x7a5236]);
+                        if (r() < conif) { P.push([G.cone8, mtx(X, TOP + 0.2 * s, Z, r() * 3, 0.3 * s, 0.22 * s, 0.3 * s), c]); P.push([G.cone8, mtx(X, TOP + 0.33 * s, Z, r() * 3, 0.23 * s, 0.2 * s, 0.23 * s), c]); P.push([G.cone8, mtx(X, TOP + 0.45 * s, Z, r() * 3, 0.15 * s, 0.18 * s, 0.15 * s), c2]); }
+                        else { P.push([G.ico, mtx(X, TOP + 0.26 * s, Z, r() * 3, 0.3 * s, 0.26 * s, 0.3 * s), c]); P.push([G.ico, mtx(X + 0.08 * s, TOP + 0.21 * s, Z + 0.05 * s, r() * 3, 0.2 * s, 0.18 * s, 0.2 * s), c2]); P.push([G.ico, mtx(X - 0.07 * s, TOP + 0.33 * s, Z - 0.04 * s, r() * 3, 0.19 * s, 0.17 * s, 0.19 * s), c2]); }
+                    }
+                } else if (t === "H") {
+                    wedge(3, TOP + 0.005);
+                    for (let i = 0; i < 2; i++) {   // 집 2채: 벽 · 바닥 띠 · 박공지붕 · 문 · 창 · 굴뚝
+                        const rho = 0.38 + i * 0.32 + r() * 0.06, tg = (i ? 1 : -1) * (0.08 + r() * 0.12) * (r() < 0.5 ? 1 : -1), ry = r() * 6.28, w = 0.2 + r() * 0.06, d = w * 0.82, h = 0.13 + (r() < 0.3 ? 0.11 : 0), rh = 0.1 + r() * 0.04;
+                        const X = ca * rho - sa * tg, Z = sa * rho + ca * tg, an = -a + ry, cs = Math.cos(an), sn = Math.sin(an), wall = pick(WALL), roof = pick(ROOF);
+                        const Hh = (lx, y, lz, sx, sy, sz, col, g) => P.push([g || G.box, mtx(X + lx * cs + lz * sn, TOP + y, Z - lx * sn + lz * cs, an, sx, sy, sz), col]);
+                        Hh(0, 0.012, 0, w * 1.06, 0.024, d * 1.06, 0x9a8a78); Hh(0, h / 2, 0, w, h, d, wall); Hh(0, h, 0, w * 1.22, rh, d * 1.14, roof, G.prism);
+                        Hh(0, h + rh * 0.42, 0, w * 0.5, rh * 0.5, d * 1.01, wall, G.prism);   // 박공 벽
+                        Hh(0, 0.045, d / 2 + 0.004, 0.05, 0.09, 0.012, 0x6a4a3a);
+                        for (const lx of [-w * 0.28, w * 0.28]) { Hh(lx, h - 0.055, 0, 0.042, 0.046, d + 0.008, 0x4a6a8a); out.wins.push([X + lx * cs, TOP + h - 0.055, Z - lx * sn, an, 0.046, 0.05, d + 0.018]); }
+                        if (h > 0.2) for (const lx of [-w * 0.28, w * 0.28]) Hh(lx, 0.07, 0, 0.042, 0.046, d + 0.008, 0x4a6a8a);
+                        if (r() < 0.5) { const lx = w * 0.26; Hh(lx, h + rh * 0.62, 0, 0.036, 0.1, 0.036, 0xa05a4a); out.chims.push([X + lx * cs, TOP + h + rh * 0.62 + 0.07, Z - lx * sn]); }
+                    }
+                } else if (t === "W") { wedge(k % 2 ? fm : 6 + (fm - 5) % 3, TOP + 0.007, -a); if (r() < 0.25) { const rho = 0.35 + r() * 0.4; L(rho, (r() - 0.5) * 0.3, TOP + 0.035, 0.07, 0.07, 0.09, 0xe0c060, G.cyl); } }
+                else if (t === "R") { if (cnt("R") >= 3) wedge(4, TOP + 0.009); else Lm(0.433, 0, TOP + 0.007, 0.88, 0.012, 0.42, 4); }
+                else if (t === "T") { Lm(0.433, 0, TOP + 0.011, 0.88, 0.02, 0.24, 5); for (const tg of [-0.07, 0.07]) L(0.433, tg, TOP + 0.03, 0.88, 0.02, 0.025, 0x4a4a52); for (let i = 0; i < 4; i++) L(0.12 + i * 0.22, 0, TOP + 0.024, 0.05, 0.012, 0.22, 0x6a4a2a); }
+                else if (r() < 0.4) { const rho = 0.3 + r() * 0.5, tg = (r() - 0.5) * 0.3; if (r() < 0.5) L(rho, tg, TOP + 0.03, 0.1, 0.06, 0.1, pick([0xff7eb6, 0xfff1a8, 0xffffff, th.tree[0]]), G.cone8); else L(rho, tg, TOP + 0.03, 0.12, 0.08, 0.1, 0x9a9aa2, G.ico); }
             }
-            if (hub === "R") P.push([G.cyl, mtx(0, TOP + 0.006, 0, 0, 0.5, 0.012, 0.5), 0x4aa8e0]); else if (hub === "T") P.push([G.cyl, mtx(0, TOP + 0.012, 0, 0, 0.3, 0.02, 0.3), 0xa89a80]);
-            else if (lm === "plaza") { A(0, 0.012, 0, 0.66, 0.02, 0.66, 0xdcd6cc, G.cyl); A(0, 0.05, 0, 0.28, 0.07, 0.28, 0xb8b8c0, G.cyl); A(0, 0.088, 0, 0.22, 0.01, 0.22, 0x5aa8e0, G.cyl); A(0, 0.15, 0, 0.04, 0.14, 0.04, 0xb8b8c0, G.cyl); A(0, 0.23, 0, 0.1, 0.02, 0.1, 0xb8b8c0, G.cyl); }
-            else if (lm === "market") { A(0, 0.012, 0, 0.66, 0.02, 0.66, 0xd8d0c0, G.cyl); for (const sx of [-0.14, 0.14]) { A(sx, 0.07, 0, 0.2, 0.1, 0.18, 0x9a6a3a); for (let k = 0; k < 4; k++) A(sx - 0.075 + k * 0.05, 0.24, 0, 0.05, 0.02, 0.26, k % 2 ? 0xffffff : sx < 0 ? 0xd8574a : 0x4a78c8); for (const pz of [-0.1, 0.1]) A(sx, 0.16, pz, 0.015, 0.16, 0.015, 0x6a4a2a); for (let k = 0; k < 3; k++) A(sx - 0.06 + k * 0.06, 0.135, 0.03, 0.045, 0.03, 0.045, [0xff8a30, 0xd8474a, 0xf0d050][k]); } }
-            else if (lm === "tower") { A(0, 0.012, 0, 0.5, 0.02, 0.5, 0xdcd6cc, G.cyl); A(0, 0.34, 0, 0.2, 0.66, 0.2, 0xe8dcc0); A(0, 0.72, 0, 0.26, 0.1, 0.26, 0xd8ccb0); for (const [x, z] of [[0, 0.102], [0, -0.102], [0.102, 0], [-0.102, 0]]) A(x, 0.56, z, 0.11, 0.02, 0.11, 0xffffff, G.cyl, 0, z ? Math.PI / 2 : 0, x ? Math.PI / 2 : 0); A(0, 0.9, 0, 0.3, 0.28, 0.3, 0x3a4250, G.cone4); }
+            if (hub === "R") P.push([G.cyl, mtx(0, TOP + 0.007, 0, 0, 0.5, 0.012, 0.5), WH, 4, {}]); else if (hub === "T") P.push([G.cyl, mtx(0, TOP + 0.013, 0, 0, 0.3, 0.02, 0.3), WH, 5, {}]);
+            else if (lm === "plaza") { P.push([G.cyl, mtx(0, TOP + 0.014, 0, 0, 0.7, 0.02, 0.7), WH, 10, {}]); A(0, 0.05, 0, 0.28, 0.07, 0.28, 0xb8b8c0, G.cyl); A(0, 0.088, 0, 0.22, 0.01, 0.22, 0x5aa8e0, G.cyl); A(0, 0.15, 0, 0.04, 0.14, 0.04, 0xb8b8c0, G.cyl); A(0, 0.23, 0, 0.1, 0.02, 0.1, 0xb8b8c0, G.cyl); }
+            else if (lm === "market") { P.push([G.cyl, mtx(0, TOP + 0.014, 0, 0, 0.7, 0.02, 0.7), WH, 10, {}]); for (const sx of [-0.14, 0.14]) { A(sx, 0.07, 0, 0.2, 0.1, 0.18, 0x9a6a3a); for (let k = 0; k < 4; k++) A(sx - 0.075 + k * 0.05, 0.24, 0, 0.05, 0.02, 0.26, k % 2 ? 0xffffff : sx < 0 ? 0xd8574a : 0x4a78c8); for (const pz of [-0.1, 0.1]) A(sx, 0.16, pz, 0.015, 0.16, 0.015, 0x6a4a2a); for (let k = 0; k < 3; k++) A(sx - 0.06 + k * 0.06, 0.135, 0.03, 0.045, 0.03, 0.045, [0xff8a30, 0xd8474a, 0xf0d050][k]); } }
+            else if (lm === "tower") { P.push([G.cyl, mtx(0, TOP + 0.014, 0, 0, 0.54, 0.02, 0.54), WH, 10, {}]); A(0, 0.34, 0, 0.2, 0.66, 0.2, 0xe8dcc0); A(0, 0.72, 0, 0.26, 0.1, 0.26, 0xd8ccb0); for (const [x, z] of [[0, 0.102], [0, -0.102], [0.102, 0], [-0.102, 0]]) A(x, 0.56, z, 0.11, 0.02, 0.11, 0xffffff, G.cyl, 0, z ? Math.PI / 2 : 0, x ? Math.PI / 2 : 0); A(0, 0.9, 0, 0.3, 0.28, 0.3, 0x3a4250, G.cone4); }
             else if (lm === "gmill") { A(0, 0.35, 0, 0.32, 0.7, 0.32, 0xf6e7c8, G.cyl); A(0, 0.8, 0, 0.4, 0.22, 0.4, 0xd8574a, G.cone8); for (let i = 0; i < 4; i++) A(0, 0.62, 0.19, 0.07, 0.76, 0.015, 0xfdf6e8, G.box, 0, 0, i * Math.PI / 2 + 0.5); A(0, 0.62, 0.2, 0.08, 0.08, 0.04, 0x8a5a3a); }
             else if (lm === "elder") { A(0, 0.2, 0, 0.14, 0.4, 0.14, 0x6a4a2e, G.cyl); A(0, 0.55, 0, 0.8, 0.4, 0.8, th.tree[0], G.cyl); A(0, 0.86, 0, 0.6, 0.34, 0.6, th.tree[1], G.cone8); A(0.2, 0.46, 0.25, 0.3, 0.22, 0.3, th.tree[2], G.cyl); }
             else if (cnt("W") >= 3) { P.push([G.cyl, mtx(0, TOP + 0.22, 0, 0, 0.2, 0.44, 0.2), 0xf6e7c8]); P.push([G.cone8, mtx(0, TOP + 0.5, 0, 0, 0.26, 0.14, 0.26), pick(ROOF)]); for (let i = 0; i < 4; i++) P.push([G.box, mtx(0, TOP + 0.4, 0.12, 0, 0.05, 0.44, 0.012, 0, i * Math.PI / 2 + 0.4), 0xfdf6e8]); }
@@ -301,7 +340,7 @@
                 else if (deco === "gazebo") { D(0, 0.015, 0, 0.28, 0.03, 0.28, 0xe8dcc8, G.cyl); for (let k = 0; k < 6; k++) D(Math.cos(k) * 0.11, 0.11, Math.sin(k) * 0.11, 0.018, 0.17, 0.018, 0xffffff); D(0, 0.25, 0, 0.34, 0.12, 0.34, 0x4aa86a, G.cone8); }
                 else if (deco === "flag") { D(0, 0.2, 0, 0.014, 0.4, 0.014, 0xe8e8e8); D(0.055, 0.35, 0, 0.11, 0.07, 0.006, 0xd8574a); D(0, 0.41, 0, 0.03, 0.03, 0.03, 0xffd040, G.cone8); }
             }
-            G.out = out; return mergeParts(P);
+            G.out = out; return mergeParts(P, ox || 0, oz || 0);
         }
         // 타일이 바뀔 때마다: 마을 · 숲 묶음, 창문 불 · 굴뚝 자리, 주민 · 동물 수를 다시 셈
         function refreshFx() {
@@ -394,7 +433,7 @@
             const k = (hover ? key(hover.q, hover.r) : "-") + "|" + curRot + "|" + W.cur.s + "|" + tiles.size + "|" + W.over + decoMode; if (k === ghostKey) return; ghostKey = k;
             ghost.visible = false; markM.count = 0; gain = null; if (!hover || W.over || decoMode) return;
             const e = rot(W.cur.e, curRot), f = fits(hover.q, hover.r, e); if (!f) return;
-            ghost.geometry.dispose(); ghost.geometry = tileGeo(e, W.cur.s); ghost.position.set(hx(hover.q), 0.06, hz(hover.q, hover.r)); ghost.visible = true;
+            ghost.geometry.dispose(); ghost.geometry = tileGeo(e, W.cur.s, null, null, hx(hover.q), hz(hover.q, hover.r)); ghost.position.set(hx(hover.q), 0.06, hz(hover.q, hover.r)); ghost.visible = true;
             const m = new T.Matrix4(), c = new T.Color(); let n = 0;
             for (const [kk, v] of f.marks) { const a = (30 + 60 * kk) * Math.PI / 180; m.makeTranslation(hx(hover.q) + Math.cos(a) * 0.866, TOP + 0.3, hz(hover.q, hover.r) + Math.sin(a) * 0.866); markM.setMatrixAt(n, m); markM.setColorAt(n, c.set(v > 0 ? 0x38d060 : v < 0 ? 0xf04848 : 0xc8c8d0)); n++; }
             markM.count = n; markM.instanceMatrix.needsUpdate = true; markM.instanceColor.needsUpdate = true;
