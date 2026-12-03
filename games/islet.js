@@ -124,7 +124,7 @@
             if (want !== trainLv) { trainLv = want; try { trainN.gain.setTargetAtTime(want, ac.currentTime, 0.5); } catch { /* 무시 */ } } }
         const SMP = { sheep: ["sheep", 0.5], cat: ["cat", 0.5], dog: ["dog", 0.45], deer: ["deer", 0.5], duck: ["duck", 0.14], whistle: ["whistle", 0.16], splash: ["fish", 0.3] };   // 녹음(만든 소리)이 있으면 그것을 씀
         function syn(kind) {   // 파일 없이 만드는 짧은 소리: splash 물보라 · whistle 기적 · sheep · cat · dog · 그 밖(톡)
-            if (!ac || muted()) return; const now = performance.now(), gap = kind === "whistle" ? 1500 : kind === "splash" ? 5000 : 250; if (lastPlay["s_" + kind] && now - lastPlay["s_" + kind] < gap) return; lastPlay["s_" + kind] = now;
+            if (!ac || muted()) return; const now = performance.now(), gap = kind === "whistle" ? 1500 : kind === "splash" ? 20000 : 250; if (lastPlay["s_" + kind] && now - lastPlay["s_" + kind] < gap) return; lastPlay["s_" + kind] = now;
             if (SMP[kind] && bufs["x_" + SMP[kind][0]]) { snd("x_" + SMP[kind][0], SMP[kind][1], 0.95 + Math.random() * 0.1); return; }
             try {
                 if (ac.state === "suspended") ac.resume(); const t0 = ac.currentTime, g = ac.createGain(); g.connect(mixG);
@@ -537,7 +537,7 @@
                 a.m.count = a.l.length; a.m.instanceMatrix.needsUpdate = true;
                 if (a.m2) { a.m2.count = a.l.length * 2; a.m2.instanceMatrix.needsUpdate = true; if (ch && a.l.length) { a.l.forEach((vh, i) => { a.m2.setColorAt(i * 2, c.set(vh.col[0])); a.m2.setColorAt(i * 2 + 1, c.set(vh.col[1])); }); a.m2.instanceColor.needsUpdate = true; } }
             }
-            { let near = 99; for (const vh of VEH.train.l) if (vh.sx != null && !(vh.wait > 0)) near = Math.min(near, Math.hypot(vh.sx - camS.tx, vh.sz - camS.tz)); trainSnd(Math.max(0, 1 - near / 9) * clamp(22 / camS.dist, 0.3, 1) * 0.1); }
+            { let near = 99; for (const vh of VEH.train.l) if (vh.sx != null && !(vh.wait > 0)) near = Math.min(near, Math.hypot(vh.sx - camS.tx, vh.sz - camS.tz)); trainSnd(camS.dist < 13 ? Math.max(0, 1 - near / 5) * 0.1 : 0); }
             // 풍차 날개
             for (let i = 0; i < millW.length; i++) { const w = millW[i]; e3.set(0, 0, tm * 0.9 + i * 1.3); qq.setFromEuler(e3); m.compose(v.set(w[0], w[1], w[2]), qq, one.set(w[3], w[3], 1)); millM.setMatrixAt(i, m); }
             one.set(1, 1, 1); millM.count = millW.length; millM.instanceMatrix.needsUpdate = true;
@@ -661,11 +661,11 @@
             col(5, cA); sun.color.copy(cA); sun.intensity = mix(6); col(7, cA); waterM.color.copy(cA); waterM.emissive.copy(cA).multiplyScalar(0.55);
             scene.background.lerp(cB.set(0x8a96a4), wxF * 0.55); scene.fog.color.copy(scene.background); hemi.intensity *= 1 - 0.25 * wxF; sun.intensity *= 1 - 0.65 * wxF; winM.visible = h >= 19 || h < 6; slotM.material.opacity = h >= 19.5 || h < 5.5 ? 0.16 : 0.42 - 0.15 * wxF;
             const hh = h >= 18 ? h - 12 : h < 6 ? h + 12 : h, ang = clamp((hh - 6) / 12, 0, 1) * Math.PI; sun.position.set(camS.tx + Math.cos(ang) * 20, 11 + Math.sin(ang) * 15, camS.tz + 10); sun.target.position.set(camS.tx, 0, camS.tz);
-            const hr = Math.floor(h); if (hr !== prevHour) { if (hr === 6 || hr === 18) snd("bell"); prevHour = hr; }
+            const hr = Math.floor(h); if (hr !== prevHour) { if ((hr === 6 || hr === 18) && tspeedI === 0) snd("bell"); prevHour = hr; }
             const ph = phaseOf(h); ambT -= dt; waveT -= dt;
-            if (ambT <= 0) { let nf = 0, nw = 0; for (const t of tiles.values()) { if (t.e.includes("F")) nf++; if (t.e.includes("R")) nw++; } const tf = Math.min(1, nf / 20); ambT = 4 + Math.random() * 6; env.w = Math.min(1, nw / 10);
+            if (ambT <= 0) { let nf = 0, nw = 0; for (const t of tiles.values()) { if (t.e.includes("F")) nf++; if (t.e.includes("R")) nw++; } const tf = Math.min(1, nf / 20); ambT = 8 + Math.random() * 12; env.w = Math.min(1, nw / 10);
                 if ((ph === "morning" || ph === "day") && Math.random() < 0.25 + 0.75 * tf) snd(Math.random() < 0.5 ? "bird1" : "bird2", 0.1 + 0.16 * tf, 0.9 + Math.random() * 0.25); else if (ph === "night" && Math.random() < 0.35) snd("chime"); else if (Math.random() < 0.15 + 0.4 * (1 - tf)) snd("wind", 0.08 + 0.08 * (1 - tf), 0.8 + Math.random() * 0.3); }
-            if (waveT <= 0) { waveT = 10 - 5 * env.w + Math.random() * 6; snd("wave", 0.04 + 0.08 * env.w, 0.7 + Math.random() * 0.3); }
+            if (waveT <= 0) { waveT = 20 - 10 * env.w + Math.random() * 12; snd("wave", 0.04 + 0.08 * env.w, 0.7 + Math.random() * 0.3); }
         }
         const env = { w: 0 };
 
