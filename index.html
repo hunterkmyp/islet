@@ -25,7 +25,7 @@
 <script>
 // 게임 모음(hub) 없이 이 게임만 띄우는 작은 껍데기
 window.Chip = { sfx() {}, play() {}, stop() {}, mute() {}, isMuted() { return false; } };
-window.GameHub = { register(g) { window.__game = g; } };
+window.GameHub = { web: true, register(g) { window.__game = g; } };
 </script>
 <script src="games/islet.js"></script>
 <script>

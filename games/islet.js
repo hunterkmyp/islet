@@ -51,6 +51,7 @@
     const rot = (e, n) => { n = ((n % 6) + 6) % 6; return e.slice(6 - n) + e.slice(0, 6 - n); };   // 시계 방향으로 n 칸 돌림
 
     let sfx2P = null;
+    const HUBBAR = !(window.GameHub && window.GameHub.web);   // 웹 껍데기(index.html)는 GameHub.web = true — 그때만 손잡이 자리를 비우지 않음
     function start(api) {
         if (!sfx2P) sfx2P = loadScript(BASE + "islet/sfx2.js").catch(() => 0);
         const el = api.el;
@@ -308,7 +309,7 @@
         }).catch((e) => { errMsg = String(e.message || e); say(errMsg, 999); });
         function fit() { if (!renderer) return; const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
             const sm = w < 720, pile = q("pile"), info = q("info"), ov = q("ov");   // 폰처럼 좁은 화면: 판 · 단추를 줄임
-            pile.style.transform = sm ? "scale(.68)" : ""; pile.style.transformOrigin = "bottom right"; pile.style.right = sm ? "6px" : "14px"; pile.style.bottom = sm ? "6px" : "14px";
+            pile.style.transform = sm ? "scale(.68)" : ""; pile.style.transformOrigin = "bottom right"; pile.style.right = sm ? "6px" : "14px"; pile.style.bottom = (HUBBAR ? 54 : 0) + (sm ? 6 : 14) + "px";   // 본 프로그램 hub 의 오른쪽 아래 「☰ 메뉴」 손잡이(약 130×50) 자리를 비움
             bar.style.left = sm ? "6px" : "50%"; bar.style.bottom = sm ? "6px" : "12px"; bar.style.transform = sm ? "scale(.82)" : "translateX(-50%)"; bar.style.transformOrigin = "bottom left"; bar.style.flexWrap = sm ? "wrap" : "nowrap"; bar.style.maxWidth = sm ? "calc(122% - 190px)" : "";
             if (!sm && wrap.clientWidth < 1180) { bar.style.left = "12px"; bar.style.transform = "none"; bar.style.flexWrap = "wrap"; bar.style.maxWidth = "calc(100% - 250px)"; }
             info.style.fontSize = sm ? "13px" : "20px"; info.style.maxWidth = sm ? "calc(100% - 84px)" : ""; q("msg").style.fontSize = sm ? "14px" : "19px"; q("msg").style.top = sm ? "44px" : "12px"; q("msg").style.whiteSpace = sm ? "normal" : "nowrap"; q("msg").style.width = sm ? "max-content" : ""; q("msg").style.maxWidth = sm ? "88%" : ""; q("msg").style.textAlign = "center"; q("msg").style.boxSizing = "border-box";
