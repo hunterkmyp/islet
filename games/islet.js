@@ -240,11 +240,13 @@
             let pts = f.m * 10, bonus = 0; const now = performance.now();
             combo = f.m === f.n ? (now - comboT < 6000 ? combo + 1 : 1) : 0; comboT = now;
             for (const x of [t, ...DIRS.map((d) => getT(q0 + d[0], r0 + d[1])).filter(Boolean)]) if (!x.perf && perfect(x)) { x.perf = 1; pts += 60; bonus++; }
+            { const cT = t.e.split("T").length - 1, cR = t.e.split("R").length - 1; if (cT === 2 && t.e.includes("H")) pts += 20; if (cR >= 3 && cR < 6) pts += 30; }   // 간이역 +20 · 등대 +30
             W.score += pts; if (isSur()) W.stack += bonus - 1;
             floatAt(t, `+${pts}` + (bonus ? ` 완벽!${isSur() ? " 타일 +" + bonus : ""}` : combo >= 3 ? ` 연속 ×${combo}` : ""));
             if (!snd(bonus ? "bell" : e.includes("R") ? "splash" : e.includes("H") ? "door" : "pop", null, 1 + Math.min(8, combo) * 0.06)) api.sfx("coin");
             const open = [...tiles.values()].filter((x) => x.qt && !x.qd).length;   // 새 의뢰: 같은 종류 변이 2개 이상인 타일에 가끔 깃발
-            if (open < 3 && Math.random() < 0.22) { const c = ["F", "H", "W"].filter((ty) => e.split(ty).length - 1 >= 2); if (c.length) { t.qt = c[Math.floor(Math.random() * c.length)]; t.qn = group(t, t.qt) + 3 + Math.floor(Math.random() * 4); mkFlag(t); } }
+            const rq = W.daily ? rng((W.dseed ^ Math.imul(tiles.size + 1, 2654435761)) >>> 0) : Math.random;   // 오늘의 섬은 의뢰도 날짜 + 놓은 장수로 정해짐
+            if (open < 3 && rq() < 0.22) { const c = ["F", "H", "W"].filter((ty) => e.split(ty).length - 1 >= 2); if (c.length) { t.qt = c[Math.floor(rq() * c.length)]; t.qn = group(t, t.qt) + 3 + Math.floor(rq() * 4); mkFlag(t); } }
             checkQuests(); merges(t);
             W.cur = W.next; W.next = gen(); W.hu = 0; curRot = 0; refreshSlots(); ghostKey = ""; saveT = 1;
             if (isSur() && W.stack <= 0) gameOver();
@@ -265,12 +267,13 @@
         // ---- 점수 순위 (Firebase Firestore, REST). 서바이벌 = /sur · 오늘의 섬 = /day/날짜/s · 문서 = { n 닉네임, s 점수 }. 못 불러오면 순위 칸만 비움
         const RK = "https://firestore.googleapis.com/v1/projects/little-c746c/databases/(default)/documents", BADW = ["시발", "씨발", "병신", "개새", "좆", "fuck", "shit", "sex"]; let rkCache = null, rkAt = 0;
         const rkFetch = (url, body) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: c.signal }).then((r) => { clearTimeout(t); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); };
-        const rkQ = (path, col) => rkFetch(RK + path + ":runQuery", { structuredQuery: { from: [{ collectionId: col }], orderBy: [{ field: { fieldPath: "s" }, direction: "DESCENDING" }], limit: 10 } }).then((a) => a.filter((x) => x.document && x.document.fields).map((x) => ({ n: String((x.document.fields.n || {}).stringValue || "?"), s: +((x.document.fields.s || {}).integerValue) || 0 })));
-        function rkLoad(force) { if (!force && rkCache && Date.now() - rkAt < 60000) return Promise.resolve(rkCache); return Promise.all([rkQ("", "sur"), rkQ("/day/" + today(), "s")]).then((r) => { rkCache = r; rkAt = Date.now(); return r; }); }
+        const rkQ = (path, col) => rkFetch(RK + path + ":runQuery", { structuredQuery: { from: [{ collectionId: col }], orderBy: [{ field: { fieldPath: "s" }, direction: "DESCENDING" }], limit: 20 } }).then((a) => { const seen = {}; return a.filter((x) => x.document && x.document.fields).map((x) => ({ n: String((x.document.fields.n || {}).stringValue || "?"), s: +((x.document.fields.s || {}).integerValue) || 0 })).filter((x) => (seen[x.n] ? false : (seen[x.n] = 1))).slice(0, 10); });   // 닉네임마다 가장 높은 점수 한 줄
+        const weekId = () => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };   // 이번 주 월요일 날짜
+        function rkLoad(force) { if (!force && rkCache && Date.now() - rkAt < 60000) return Promise.resolve(rkCache); return Promise.all([rkQ("", "sur"), rkQ("/day/" + today(), "s"), rkQ("/week/" + weekId(), "s").catch(() => null)]).then((r) => { rkCache = r; rkAt = Date.now(); return r; }); }
         function rkShow(sub) {
             if (typeof fetch !== "function") return; const ov = q("ov"), mk = (tag, css, text) => { const d = document.createElement(tag); if (css) d.style.cssText = css; if (text != null) d.textContent = text; return d; };
             const box = mk("div", "margin-top:14px;padding-top:12px;border-top:1px solid #ddd;font-size:15px;line-height:1.5"), list = mk("div", "display:flex;gap:22px;flex-wrap:wrap;justify-content:center;text-align:left", "순위를 불러오는 중…");
-            const draw = (r) => { list.textContent = ""; [["서바이벌 순위", r[0]], ["오늘의 섬 " + today(), r[1]]].forEach(([title, a]) => { const c = mk("div", "min-width:170px"); c.appendChild(mk("b", "", title)); if (!a.length) c.appendChild(mk("div", "opacity:.6", "아직 기록이 없습니다")); a.forEach((x, i) => c.appendChild(mk("div", "", `${i + 1}. ${x.n} — ${x.s}`))); list.appendChild(c); }); };
+            const draw = (r) => { list.textContent = ""; [["서바이벌 전체", r[0]], ["서바이벌 이번 주", r[2]], ["오늘의 섬 " + today(), r[1]]].forEach(([title, a]) => { if (!a) return; const c = mk("div", "min-width:150px"); c.appendChild(mk("b", "", title)); if (!a.length) c.appendChild(mk("div", "opacity:.6", "아직 기록이 없습니다")); a.forEach((x, i) => c.appendChild(mk("div", "", `${i + 1}. ${x.n} — ${x.s}`))); list.appendChild(c); }); };
             const fail = () => { list.textContent = "순위를 불러오지 못했습니다 (인터넷 연결이 필요합니다)"; };
             if (sub) {
                 const row = mk("div", "display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:10px"), inp = mk("input", "font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid #bbb;width:150px"), b = mk("button", "font-size:16px;font-weight:700;padding:9px 14px;border-radius:10px;border:none;background:#d6f0dc;color:#2a2635;cursor:pointer", "순위에 올리기"), msg = mk("div", "width:100%;font-size:14px;color:#c0392b");
@@ -278,7 +281,8 @@
                 b.addEventListener("click", () => {
                     const name = inp.value.trim().slice(0, 12), low = name.toLowerCase(); if (W.sent) return; if (!name) { msg.textContent = "닉네임을 입력하세요"; return; } if (BADW.some((w) => low.includes(w))) { msg.textContent = "다른 닉네임을 써 주세요"; return; }
                     b.disabled = true; msg.textContent = "올리는 중…";
-                    rkFetch(RK + (sub.daily ? "/day/" + sub.daily + "/s" : "/sur"), { fields: { n: { stringValue: name }, s: { integerValue: String(sub.score | 0) } } }).then(() => { W.sent = 1; opts.nick = name; store(OPTS, opts); saveT = 0.3; row.textContent = "순위에 올렸습니다: " + name + " — " + sub.score; row.style.color = "#2a9a4a"; rkLoad(true).then(draw, fail); }, () => { b.disabled = false; msg.textContent = "올리지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요"; });
+                    const doc = { fields: { n: { stringValue: name }, s: { integerValue: String(sub.score | 0) } } }; if (!sub.daily) rkFetch(RK + "/week/" + weekId() + "/s", doc).catch(() => 0);
+                    rkFetch(RK + (sub.daily ? "/day/" + sub.daily + "/s" : "/sur"), doc).then(() => { W.sent = 1; opts.nick = name; store(OPTS, opts); saveT = 0.3; row.textContent = "순위에 올렸습니다: " + name + " — " + sub.score; row.style.color = "#2a9a4a"; setTimeout(() => rkLoad(true).then(draw, fail), 700); }, () => { b.disabled = false; msg.textContent = "올리지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요"; });
                 });
             }
             box.appendChild(list); ov.appendChild(box); rkLoad(false).then(draw, fail);
@@ -450,6 +454,13 @@
                     else { P.push([G.box, mtx(mx, TOP + 0.011, mz, -ang, len * 1.25, 0.02, 0.24), WH, 5, {}]); for (const tg of [-0.07, 0.07]) P.push([G.box, mtx(mx - Math.sin(ang) * tg, TOP + 0.03, mz + Math.cos(ang) * tg, -ang, len * 1.12, 0.02, 0.025), 0x4a4a52]); P.push([G.box, mtx(mx, TOP + 0.024, mz, -ang, 0.05, 0.012, 0.22), 0x6a4a2a]); }
                     pv0 = pt;
                 }
+            }
+            if (!lm && cnt("G") === 6 && r2() < 0.7) {   // 테마 전용: 풀밭뿐인 타일 가운데에 초원 우물 · 벚꽃 붉은 문 · 단풍 호박밭 · 설원 눈사람
+                const tn = TH().name;
+                if (tn === "설원") { A(0, 0.09, 0, 0.2, 0.18, 0.2, 0xffffff, G.ico); A(0, 0.24, 0, 0.14, 0.13, 0.14, 0xffffff, G.ico); A(0, 0.25, 0.08, 0.02, 0.02, 0.06, 0xf08a30); A(0, 0.315, 0, 0.1, 0.03, 0.1, 0x3a3a42, G.cyl); }
+                else if (tn === "벚꽃") { for (const px of [-0.15, 0.15]) A(px, 0.16, 0, 0.04, 0.32, 0.04, 0xc8372f, G.cyl); A(0, 0.33, 0, 0.46, 0.035, 0.06, 0xc8372f); A(0, 0.27, 0, 0.36, 0.025, 0.04, 0xc8372f); A(0, 0.355, 0, 0.5, 0.02, 0.08, 0x3a3a42); }
+                else if (tn === "단풍") { for (const [px, pz, ps] of [[-0.14, 0.02, 2], [0.12, -0.12, 1.6], [0.1, 0.17, 1.3]]) { A(px, 0.05 * ps, pz, 0.12 * ps, 0.1 * ps, 0.12 * ps, 0xf2701a, G.ico); A(px, 0.105 * ps, pz, 0.02, 0.04, 0.02, 0x3f6a2a); } A(0, 0.006, 0, 0.62, 0.012, 0.62, 0x6a8a3a, G.cyl); }
+                else { A(0, 0.06, 0, 0.2, 0.12, 0.2, 0x9a9aa2, G.cyl); for (const px of [-0.08, 0.08]) A(px, 0.2, 0, 0.02, 0.18, 0.02, 0x6a4a2a); A(0, 0.33, 0, 0.3, 0.1, 0.3, 0xd8574a, G.cone4, Math.PI / 4); }
             }
             if (!lm) {
                 if (RTk.T.length === 2 && cnt("H") >= 1) {   // 간이역: 집이 있는 기찻길 타일, 집 쪽 선로 옆에 승강장
@@ -803,6 +814,6 @@
     if (window.GameHub) GameHub.register({
         id: "islet", name: "꼬마 섬마을", group: "퍼즐", icon, start, keepOnEsc: true,
         desc: "육각 타일을 맞대어 놓아 섬마을을 넓혀 가는 게임 — 숲 · 집 · 밭 · 물 · 기찻길을 이어 점수를 얻음 · 서바이벌/무한",
-        help: "빈 칸(흰 육각)을 눌러 오른쪽 아래 더미의 맨 위 타일을 놓습니다. R · Space · 오른쪽 누르기 · 미리보기 타일 양옆의 ⟲ ⟳ 단추: 타일 돌리기 (Shift+R 반대로)\n이웃 변과 같은 종류로 맞추면 변마다 10점 (초록 구슬 = 맞음 · 회색 = 안 맞음 · 빨강 = 놓을 수 없음). 물과 기찻길은 같은 것끼리만 이어짐\n여섯 변이 모두 맞은 타일 = 완벽 +60점, 서바이벌에서는 타일 +1\n깃발 의뢰(예: 숲 3/7): 그 종류로 이어진 타일 수를 채우면 점수와 타일 +5\n합체: 집 5장이 이어지면 광장 · 10장 시장 · 16장 시계탑, 밭 6장 큰 풍차, 숲 8장 천년나무 (+50점, 서바이벌 타일 +2)\n장식: 깃발 의뢰를 이룰 때마다 장식 1개 — C 를 누르고 놓인 타일을 누르면 놓임 (+30점)\n마을(집 3장↑)이 커지면 주민 · 고양이 · 강아지가, 숲(4장↑)이 커지면 사슴 · 새가 나타남 · 기찻길이 이어지면 기차가, 물길이 이어지면 돛단배가 다니고 풍차 날개가 돎 · 낮에는 풀밭에 나비, 밤에는 숲에 반딧불이 · 풀밭에는 양 떼, 물길에는 오리와 뛰는 물고기 · 하늘에는 열기구, 섬 위로 구름 그림자 · 의뢰를 이루거나 합체가 되면 불꽃 · 동물과 주민을 누르면 폴짝 뛰며 반응 · 기차는 처음 나타날 때와 누를 때 기적을 울림 · 집이 있는 기찻길에는 간이역, 물길 가에는 나루터, 호숫가에는 등대 · 비가 오면 빗소리 · 배경음악은 섬(계절)이나 날씨가 바뀔 때 한 곡이 한 번 나오고 끝나면 조용함 · 모드 고르기 창과 서바이벌 · 오늘의 섬이 끝난 창에 온라인 순위(상위 10명)가 나오고, 끝난 창에서 닉네임을 적어 점수를 올릴 수 있음(인터넷 필요) · '소리' 단추: 배경음악(처음 30%) · 효과음 크기 조절 · 낮밤과 날씨(맑음 · 흐림 · 비)가 플레이 도중 바뀌고 밤에는 창문에 불이 켜짐\n서바이벌: 타일 더미(처음 40장)가 떨어지면 끝 · P 타일 버리기 / 무한: 더미가 줄지 않음 (P = 다른 타일 뽑기)\n왼쪽 끌기: 화면 옮기기 · 오른쪽 끌기 · Q E: 돌려 보기 · 휠 · + −: 확대 · WASD 이동\n폰 · 태블릿: 빈 칸을 눌러 미리 보고, 타일 양옆 ⟲ ⟳ 로 돌린 뒤 한 번 더 눌러 놓기 · 한 손가락 끌기 = 화면 옮기기 · 두 손가락 = 확대/돌려 보기 · 돌리기 등은 아래 단추\nZ 되돌리기(10번) · H 타일 보관(넣어 둔 타일과 바꾸기, 타일 하나 놓을 때마다 한 번) · Y 시간 속도 · G 새 게임(모드 고르기: 서바이벌 · 무한 · 오늘의 섬 — 그날은 누구에게나 같은 차례로 타일이 나옴, 테마가 바뀜) · L 저사양\n소리 · 음악: CC0 + Creative Claw 로 만든 것 (games/islet/CREDITS.md) · 그래픽: three.js (MIT)",
+        help: "빈 칸(흰 육각)을 눌러 오른쪽 아래 더미의 맨 위 타일을 놓습니다. R · Space · 오른쪽 누르기 · 미리보기 타일 양옆의 ⟲ ⟳ 단추: 타일 돌리기 (Shift+R 반대로)\n이웃 변과 같은 종류로 맞추면 변마다 10점 (초록 구슬 = 맞음 · 회색 = 안 맞음 · 빨강 = 놓을 수 없음). 물과 기찻길은 같은 것끼리만 이어짐\n여섯 변이 모두 맞은 타일 = 완벽 +60점, 서바이벌에서는 타일 +1\n깃발 의뢰(예: 숲 3/7): 그 종류로 이어진 타일 수를 채우면 점수와 타일 +5\n합체: 집 5장이 이어지면 광장 · 10장 시장 · 16장 시계탑, 밭 6장 큰 풍차, 숲 8장 천년나무 (+50점, 서바이벌 타일 +2)\n장식: 깃발 의뢰를 이룰 때마다 장식 1개 — C 를 누르고 놓인 타일을 누르면 놓임 (+30점)\n마을(집 3장↑)이 커지면 주민 · 고양이 · 강아지가, 숲(4장↑)이 커지면 사슴 · 새가 나타남 · 기찻길이 이어지면 기차가, 물길이 이어지면 돛단배가 다니고 풍차 날개가 돎 · 낮에는 풀밭에 나비, 밤에는 숲에 반딧불이 · 풀밭에는 양 떼, 물길에는 오리와 뛰는 물고기 · 하늘에는 열기구, 섬 위로 구름 그림자 · 의뢰를 이루거나 합체가 되면 불꽃 · 동물과 주민을 누르면 폴짝 뛰며 반응 · 기차는 처음 나타날 때와 누를 때 기적을 울림 · 집이 있는 기찻길에는 간이역(+20점), 물길 가에는 나루터, 호숫가에는 등대(+30점) · 풀밭뿐인 타일에는 섬마다 다른 장식(우물 · 붉은 문 · 호박밭 · 눈사람) · 비가 오면 빗소리 · 배경음악은 섬(계절)이나 날씨가 바뀔 때 한 곡이 한 번 나오고 끝나면 조용함 · 모드 고르기 창과 서바이벌 · 오늘의 섬이 끝난 창에 온라인 순위(상위 10명)가 나오고, 끝난 창에서 닉네임을 적어 점수를 올릴 수 있음(인터넷 필요) · '소리' 단추: 배경음악(처음 30%) · 효과음 크기 조절 · 낮밤과 날씨(맑음 · 흐림 · 비)가 플레이 도중 바뀌고 밤에는 창문에 불이 켜짐\n서바이벌: 타일 더미(처음 40장)가 떨어지면 끝 · P 타일 버리기 / 무한: 더미가 줄지 않음 (P = 다른 타일 뽑기)\n왼쪽 끌기: 화면 옮기기 · 오른쪽 끌기 · Q E: 돌려 보기 · 휠 · + −: 확대 · WASD 이동\n폰 · 태블릿: 빈 칸을 눌러 미리 보고, 타일 양옆 ⟲ ⟳ 로 돌린 뒤 한 번 더 눌러 놓기 · 한 손가락 끌기 = 화면 옮기기 · 두 손가락 = 확대/돌려 보기 · 돌리기 등은 아래 단추\nZ 되돌리기(10번) · H 타일 보관(넣어 둔 타일과 바꾸기, 타일 하나 놓을 때마다 한 번) · Y 시간 속도 · G 새 게임(모드 고르기: 서바이벌 · 무한 · 오늘의 섬 — 그날은 누구에게나 같은 차례로 타일이 나옴, 테마가 바뀜) · L 저사양\n소리 · 음악: CC0 + Creative Claw 로 만든 것 (games/islet/CREDITS.md) · 그래픽: three.js (MIT)",
     });
 })();
