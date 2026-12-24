@@ -121,7 +121,8 @@
         }
         // 배경음악: 테마마다 한 곡 + 밤 한 곡. 소리 요소 두 개를 번갈아 써서 곡이 바뀔 때와 곡 끝에서 처음으로 돌아갈 때 서서히 겹쳐 넘김
         const BG = { els: [], cur: -1, idx: -1, on: false };
-        const bgmVol = () => (muted() ? 0 : opts.vm == null ? 0.3 : opts.vm);
+        const hubVol = () => { try { const v = parseFloat(localStorage.getItem("game.vol")); return v >= 0 && v <= 1 ? v : 1; } catch { return 1; } };   // 프로그램의 전체 볼륨 (배경음악은 따로 곱해 줘야 먹음)
+        const bgmVol = () => (muted() ? 0 : (opts.vm == null ? 0.3 : opts.vm) * hubVol());
         function bgmKick() { if (BG.on || typeof Audio === "undefined") return; BG.on = true; for (let i = 0; i < 2; i++) { const a = new Audio(); a.preload = "auto"; a.volume = 0; BG.els.push({ a, g: 0, tg: 0, k: -1 }); } }
         function bgmPlay(k) { const n = (BG.cur + 1) % 2, el = BG.els[n], old = BG.els[BG.cur]; if (old) old.tg = 0; el.k = k; el.g = 0; el.tg = 1; try { el.a.src = BASE + "islet/bgm-" + k + ".mp3"; el.a.currentTime = 0; const pr = el.a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* 무시 */ } BG.cur = n; }
         function bgmStep(dt) {
@@ -983,8 +984,13 @@
         glc.addEventListener("touchstart", onTS, { passive: false }); glc.addEventListener("touchmove", onTM, { passive: false }); glc.addEventListener("touchend", onTE, { passive: false }); glc.addEventListener("touchcancel", onTE, { passive: false });
         glc.addEventListener("mousedown", onDown); window.addEventListener("mousemove", onMove); window.addEventListener("mouseup", onUp); glc.addEventListener("wheel", onWheel, { passive: false }); glc.addEventListener("contextmenu", noMenu);
         const onBlur = () => { for (const k in keys) keys[k] = false; drag = null; }; window.addEventListener("blur", onBlur);
-        let hushed = [];
-        const onVis = () => { if (document.hidden) { onBlur(); hushed = BG.els.filter((el) => !el.a.paused); for (const el of hushed) el.a.pause(); if (ac && ac.state === "running") ac.suspend(); } else { if (ac && ac.state === "suspended") ac.resume(); for (const el of hushed) { const pr = el.a.play(); if (pr && pr.catch) pr.catch(() => {}); } hushed = []; } };
+        let hushed = [], acHeld = false;
+        const hushSync = () => {   // 창이 가려졌거나 프로그램이 일시정지면 소리를 멈추고, 둘 다 풀려야 다시 냄
+            const off = document.hidden || !!(window.GameHub && GameHub.paused && GameHub.paused());
+            if (off) { for (const el of BG.els) if (!el.a.paused) { el.a.pause(); hushed.push(el); } if (ac && ac.state === "running") { ac.suspend(); acHeld = true; } }
+            else { if (acHeld && ac && ac.state === "suspended") ac.resume(); acHeld = false; for (const el of hushed) { const pr = el.a.play(); if (pr && pr.catch) pr.catch(() => {}); } hushed = []; } };
+        const onVis = () => { if (document.hidden) onBlur(); hushSync(); };
+        const hushT = setInterval(hushSync, 200);
         document.addEventListener("visibilitychange", onVis);
 
         function loop(t) {
@@ -1024,7 +1030,7 @@
             keyup(e) { const k = KMAP[String(e.key || "").toLowerCase()]; if (k) keys[k] = false; },
             stop() {
                 alive = false; cancelAnimationFrame(raf); ro.disconnect(); if (scene) save(); bgmStop(); if (ac) { try { ac.close(); } catch { /* 무시 */ } }
-                glc.removeEventListener("mousedown", onDown); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); window.removeEventListener("blur", onBlur); document.removeEventListener("visibilitychange", onVis);
+                glc.removeEventListener("mousedown", onDown); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); window.removeEventListener("blur", onBlur); clearInterval(hushT); document.removeEventListener("visibilitychange", onVis);
                 if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } if (window.__isletTest) window.__isletTest.peek = null;
             },
         };
