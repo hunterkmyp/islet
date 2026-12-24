@@ -397,11 +397,11 @@
         function fit() { if (!renderer) return; const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
             const sm = w < 720, pile = q("pile"), info = q("info"), ov = q("ov");   // 폰처럼 좁은 화면: 판 · 단추를 줄임
             pile.style.transform = sm ? "scale(.68)" : ""; pile.style.transformOrigin = "bottom right"; pile.style.right = sm ? "6px" : "14px"; pile.style.bottom = (HUBBAR ? 54 : 0) + (sm ? 6 : 14) + "px";   // 본 프로그램 hub 의 오른쪽 아래 「☰ 메뉴」 손잡이(약 130×50) 자리를 비움
-            bar.style.left = sm ? "6px" : "50%"; bar.style.bottom = sm ? "6px" : "12px"; bar.style.transform = sm ? "scale(.82)" : "translateX(-50%)"; bar.style.transformOrigin = "bottom left"; bar.style.flexWrap = sm ? "wrap" : "nowrap"; bar.style.maxWidth = sm ? "calc(122% - 190px)" : "";
-            if (!sm && wrap.clientWidth < 1180) { bar.style.left = "12px"; bar.style.transform = "none"; bar.style.flexWrap = "wrap"; bar.style.maxWidth = "calc(100% - 250px)"; }
-            info.style.fontSize = sm ? "13px" : "20px"; info.style.maxWidth = sm ? "calc(100% - 84px)" : ""; q("msg").style.fontSize = sm ? "14px" : "19px"; q("msg").style.top = sm ? "44px" : "12px"; q("msg").style.whiteSpace = sm ? "normal" : "nowrap"; q("msg").style.width = sm ? "max-content" : ""; q("msg").style.maxWidth = sm ? "88%" : ""; q("msg").style.textAlign = "center"; q("msg").style.boxSizing = "border-box";
+            bar.style.left = sm ? "6px" : "50%"; bar.style.bottom = sm ? "6px" : "12px"; bar.style.transform = sm ? "scale(.82)" : "translateX(-50%)"; bar.style.transformOrigin = "bottom left"; bar.style.flexWrap = sm ? "wrap" : "nowrap"; bar.style.maxWidth = sm ? "calc(122% - 212px)" : "";
+                        info.style.fontSize = sm ? "13px" : "20px"; info.style.maxWidth = sm ? "calc(100% - 84px)" : ""; q("msg").style.fontSize = sm ? "14px" : "19px"; q("msg").style.top = sm ? "44px" : "12px"; q("msg").style.whiteSpace = sm ? "normal" : "nowrap"; q("msg").style.width = sm ? "max-content" : ""; q("msg").style.maxWidth = sm ? "88%" : ""; q("msg").style.textAlign = "center"; q("msg").style.boxSizing = "border-box";
             sp.style.left = sm ? "6px" : "12px"; sp.style.display = "none";
-            small = sm; for (const [b, full, short] of BT) if (b !== decoBtn) b.textContent = sm ? short : full; decoLabel(); ov.style.boxSizing = "border-box"; ov.style.width = sm ? "92%" : ""; ov.style.fontSize = sm ? "16px" : "19px"; }
+            small = sm; for (const [b, full, short] of BT) if (b !== decoBtn) b.textContent = sm ? short : full; decoLabel(); ov.style.boxSizing = "border-box"; ov.style.width = sm ? "92%" : ""; ov.style.fontSize = sm ? "16px" : "19px";
+            if (!sm && bar.getBoundingClientRect().right > pile.getBoundingClientRect().left - 6) { bar.style.left = "12px"; bar.style.transform = "none"; bar.style.flexWrap = "wrap"; bar.style.maxWidth = "calc(100% - 262px)"; } }
         const ro = new ResizeObserver(fit); ro.observe(wrap);
         function mtx(x, y, z, ry, sx, sy, sz, rx, rz) { const m = new T.Matrix4(); m.compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx, sy, sz)); return m; }
         // 모양 합치기: [모양, 행렬, 색, 무늬 번호(0 = 꼭짓점 색만), 무늬 좌표 방식] 목록 → BufferGeometry 하나 (무늬 번호는 꼭짓점 값 aL → 타일 한 장을 한 번에 그림)
@@ -982,6 +982,7 @@
         };
         glc.addEventListener("touchstart", onTS, { passive: false }); glc.addEventListener("touchmove", onTM, { passive: false }); glc.addEventListener("touchend", onTE, { passive: false }); glc.addEventListener("touchcancel", onTE, { passive: false });
         glc.addEventListener("mousedown", onDown); window.addEventListener("mousemove", onMove); window.addEventListener("mouseup", onUp); glc.addEventListener("wheel", onWheel, { passive: false }); glc.addEventListener("contextmenu", noMenu);
+        const onBlur = () => { for (const k in keys) keys[k] = false; drag = null; }; window.addEventListener("blur", onBlur);
 
         function loop(t) {
             raf = requestAnimationFrame(loop); const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016), tm = t / 1000; last = t; UN.uT.value = tm % 3600;
@@ -1000,7 +1001,7 @@
                     const x0 = parseFloat(bl.style.left), x1 = parseFloat(br.style.left), mid = (x0 + x1) / 2, half = Math.max(58, (x1 - x0) / 2 + 32), xa = clamp(mid - half, 28, wrap.clientWidth - 28), xb = clamp(mid + half, 28, wrap.clientWidth - 28); bl.style.left = xa + "px"; br.style.left = xb + "px";
                     rotBox = bl.style.display === "none" ? null : { l: xa - 26, r: xb + 26, t: Math.min(parseFloat(bl.style.top), parseFloat(br.style.top)) - 26, b: Math.max(parseFloat(bl.style.top), parseFloat(br.style.top)) + 26 };
                 } else { bl.style.display = "none"; br.style.display = "none"; rotBox = null; }
-                if (msgT > 0) { msgT -= dt; if (msgT <= 0) q("msg").style.display = "none"; }
+                if (msgT > 0) { const i = q("info"); q("msg").style.top = i.offsetTop + i.offsetHeight + 8 + "px"; msgT -= dt; if (msgT <= 0) q("msg").style.display = "none"; }
                 if (saveT > 0) { saveT -= dt; if (saveT <= 0) save(); }
                 q("info").textContent = `${W.daily && W.mode === "sur" ? "오늘의 섬" : W.mode === "sur" ? "서바이벌" : "무한"} · ${TH().name} 섬 · ${clockText()} · ${wx === "rain" && TH().name === "설원" ? "눈보라" : WXN[wx]} · 점수 ${W.score} · 타일 ${tiles.size}장` + (W.mode === "sur" ? ` · 최고 ${opts.bestS | 0}` : "");
                 api.score(W.score); if (api.record) api.record(W.score);
@@ -1020,7 +1021,7 @@
             keyup(e) { const k = KMAP[String(e.key || "").toLowerCase()]; if (k) keys[k] = false; },
             stop() {
                 alive = false; cancelAnimationFrame(raf); ro.disconnect(); if (scene) save(); bgmStop(); if (ac) { try { ac.close(); } catch { /* 무시 */ } }
-                glc.removeEventListener("mousedown", onDown); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp);
+                glc.removeEventListener("mousedown", onDown); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); window.removeEventListener("blur", onBlur);
                 if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } if (window.__isletTest) window.__isletTest.peek = null;
             },
         };
