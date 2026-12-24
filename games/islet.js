@@ -320,10 +320,10 @@
         function discard() {
             if (W.over) return;
             pushUndo();
-            W.cur = W.next; W.next = gen(); curRot = 0; ghostKey = ""; snd("pop2");
+            W.cur = W.next; W.next = gen(); curRot = 0; ghostKey = ""; saveT = 1; snd("pop2");
             if (isSur()) { W.stack--; if (W.stack <= 0) gameOver(); }
         }
-        function doUndo() { if (W.over) return say("끝난 판은 되돌릴 수 없습니다 — G 로 새 게임"); const s = undo.pop(); if (!s) return say("되돌릴 것이 없습니다"); W.stack = s.stack; W.score = s.score; W.cur = s.cur; W.next = s.next; curRot = s.rot; W.deco = s.deco | 0; W.decoN = s.decoN | 0; W.st = s.st | 0; W.hold = s.hold || null; W.hu = s.hu | 0; W.dn = s.dn | 0; pileKey = ""; loadTiles(s.tiles); say("되돌렸습니다"); }
+        function doUndo() { if (W.over) return say("끝난 판은 되돌릴 수 없습니다 — G 로 새 게임"); const s = undo.pop(); if (!s) return say("되돌릴 것이 없습니다"); W.stack = s.stack; W.score = s.score; W.cur = s.cur; W.next = s.next; curRot = s.rot; W.deco = s.deco | 0; W.decoN = s.decoN | 0; W.st = s.st | 0; W.hold = s.hold || null; W.hu = s.hu | 0; W.dn = s.dn | 0; pileKey = ""; loadTiles(s.tiles); saveT = 1; say("되돌렸습니다"); }
         function gameOver() {
             W.over = true; let dayTxt = ""; if (W.daily) { const o = opts.day && opts.day.d === W.daily ? opts.day : { d: W.daily, best: 0 }; o.best = Math.max(o.best | 0, W.score); opts.day = o;
                 const y = new Date(W.daily + "T12:00:00"); y.setDate(y.getDate() - 1); const yd = y.getFullYear() + "-" + String(y.getMonth() + 1).padStart(2, "0") + "-" + String(y.getDate()).padStart(2, "0"), k = opts.strk || {}; if (k.d !== W.daily) opts.strk = { d: W.daily, n: k.d === yd ? (k.n | 0) + 1 : 1 };
