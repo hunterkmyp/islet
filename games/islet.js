@@ -989,7 +989,7 @@
             const off = document.hidden || !!(window.GameHub && GameHub.paused && GameHub.paused());
             if (off) { for (const el of BG.els) if (!el.a.paused) { el.a.pause(); hushed.push(el); } if (ac && ac.state === "running") { ac.suspend(); acHeld = true; } }
             else { if (acHeld && ac && ac.state === "suspended") ac.resume(); acHeld = false; for (const el of hushed) { const pr = el.a.play(); if (pr && pr.catch) pr.catch(() => {}); } hushed = []; } };
-        const onVis = () => { if (document.hidden) onBlur(); hushSync(); };
+        const onVis = () => { if (document.hidden) { onBlur(); if (saveT > 0) { saveT = 0; save(); } } hushSync(); };   // 가려지면 화면이 멈추므로 밀린 저장을 바로 함
         const hushT = setInterval(hushSync, 200);
         document.addEventListener("visibilitychange", onVis);
 
@@ -1021,6 +1021,7 @@
         return {
             key(e) {
                 const ae = document.activeElement; if (ae && ae.tagName === "INPUT" && ae.type === "text") return;   // 닉네임을 적는 중에는 게임 키를 받지 않음
+                if (e.ctrlKey || e.metaKey || e.altKey) return;   // 프로그램·브라우저 단축키(Ctrl+P 등)는 게임 키로 받지 않음
                 const k = String(e.key || "").toLowerCase(); sndInit();
                 if (ovKeys) { const n = "1234".indexOf(k); if (n >= 0 && ovKeys[n] && ovKeys[n] !== "x") { ovAct(ovKeys[n]); return; } if (k === "g" || (k === "b" && ovKeys[0] === "x")) { if (W && !W.over) { q("ov").style.display = "none"; ovKeys = null; delI = -1; } else newGame(); } return; }
                 if (KMAP[k]) { keys[KMAP[k]] = true; e.preventDefault && e.preventDefault(); return; }
