@@ -92,7 +92,8 @@
         const vig = document.createElement("div"); vig.style.cssText = "position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,rgba(20,30,70,0) 58%,rgba(20,30,70,.2) 100%)"; wrap.appendChild(glc); wrap.appendChild(vig); wrap.appendChild(ui); el.appendChild(wrap);
         const q = (s) => ui.querySelector(`[data-${s}]`);
         const opts = Object.assign({ low: false, bestS: 0, vm: 0.3, vs: 1 }, load(OPTS, {}));
-        const W0 = load(SAVE, null), fresh = !(W0 && W0.v === 2 && Array.isArray(W0.tiles) && W0.tiles.length);
+        const okW = (w) => !!(w && Array.isArray(w.tiles) && w.tiles.length && w.tiles.every((t) => t && typeof t.e === "string") && w.cur && w.cur.e && w.next && w.next.e);   // 깨진 저장 데이터는 버림
+        const W0 = load(SAVE, null), fresh = !(okW(W0) && W0.v === 2);
         let W = fresh ? null : W0;
         const tiles = new Map(), undo = [], keys = {}, bubbles = [], floats = [], pops = [], recentL = [], lastPlay = {}, bufs = {};
         let alive = true, raf = 0, last = 0, T, renderer, scene, cam, hemi, sun, waterM, slotM, slotR, glowM, beamM, beamW = [], glowW = 0, markM, ghost, fallM, fallA = [], gulls = [], G = {}, mat, ac = null;
@@ -198,7 +199,7 @@
         }
         // 모드별 저장 칸: 다른 판을 시작해도 하던 섬이 남음. sur 서바이벌 1개 · day 오늘의 섬 1개(그날만) · inf 무한 섬 여러 개(INFMAX)
         const kindOf = (w) => (!w || w.over ? null : w.mode === "inf" ? "inf" : w.daily ? "day" : "sur");
-        const slots = Object.assign({ sur: null, day: null, inf: [] }, load(SLOTS, {})); if (!Array.isArray(slots.inf)) slots.inf = [];
+        const slots = Object.assign({ sur: null, day: null, inf: [] }, load(SLOTS, {})); slots.inf = Array.isArray(slots.inf) ? slots.inf.filter(okW) : []; if (!okW(slots.sur)) slots.sur = null; if (!okW(slots.day)) slots.day = null;
         if (slots.day && slots.day.daily !== today()) slots.day = null;
         const played = (w) => !!(w && w.tiles && w.tiles.length > 1);
         const infCount = () => slots.inf.length + (kindOf(W) === "inf" && tiles.size > 1 ? 1 : 0);
@@ -256,6 +257,7 @@
         function rebuild(t) { t.mesh.geometry.dispose(); t.mesh.geometry = tileGeo(t.e, t.s, t.lm, t.deco, hx(t.q), hz(t.q, t.r), true); t.wins = G.out.wins; t.chims = G.out.chims; t.mills = G.out.mills; t.glows = G.out.glows; t.beams = G.out.beams; pops.push({ t, a: 0 }); }
         function toggleDeco() { if (!(W.deco | 0)) return say("장식이 없습니다 — 깃발 의뢰를 이루면 장식을 하나 받습니다", 3); decoMode = !decoMode; ghostKey = ""; say(decoMode ? `장식 놓기: 놓을 타일을 누르세요 (다음: ${DECON[DECOS[(W.decoN | 0) % DECOS.length]]}) · C 로 그만` : "타일 놓기로 돌아옴", 3); }
         function placeDeco(c) {
+            if (W.over) return say("끝난 판입니다 — G 로 새 게임");
             const t = getT(c.q, c.r); if (!t) return say("장식은 이미 놓인 타일 위에 놓습니다"); if (t.deco) return say("이 타일에는 장식이 이미 있습니다");
             pushUndo(); t.deco = DECOS[(W.decoN | 0) % DECOS.length]; W.decoN = (W.decoN | 0) + 1; W.deco--; W.score += 30; rebuild(t); refreshFx(); floatAt(t, `${DECON[t.deco]} +30`); if (!snd("pop", null, 1.3)) api.sfx("coin"); saveT = 1; if (!W.deco) decoMode = false;
         }
@@ -342,11 +344,11 @@
             if (sub) {
                 const row = mk("div", "display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:10px"), inp = mk("input", "font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid #bbb;width:150px"), b = mk("button", "font-size:16px;font-weight:700;padding:9px 14px;border-radius:10px;border:none;background:#d6f0dc;color:#2a2635;cursor:pointer", "순위에 올리기"), msg = mk("div", "width:100%;font-size:14px;color:#c0392b");
                 inp.type = "text"; inp.maxLength = 12; inp.placeholder = "닉네임 (12자까지)"; inp.value = opts.nick || ""; b.type = "button"; row.append(inp, b, msg); box.appendChild(row);
-                b.addEventListener("click", () => {
-                    const name = inp.value.trim().slice(0, 12), low = name.toLowerCase(); if (W.sent) return; if (!name) { msg.textContent = "닉네임을 입력하세요"; return; } if (BADW.some((w) => low.includes(w))) { msg.textContent = "다른 닉네임을 써 주세요"; return; }
+                const g = W; b.addEventListener("click", () => {
+                    const name = inp.value.trim().slice(0, 12), low = name.toLowerCase(); if (g.sent) return; if (!name) { msg.textContent = "닉네임을 입력하세요"; return; } if (BADW.some((w) => low.includes(w))) { msg.textContent = "다른 닉네임을 써 주세요"; return; }
                     b.disabled = true; msg.textContent = "올리는 중…";
                     const doc = { fields: { n: { stringValue: name }, s: { integerValue: String(sub.score | 0) } } }; if (!sub.daily) rkFetch(RK + "/week/" + weekId() + "/s", doc).catch(() => 0);
-                    rkFetch(RK + (sub.daily ? "/day/" + sub.daily + "/s" : "/sur"), doc).then(() => { W.sent = 1; opts.nick = name; store(OPTS, opts); saveT = 0.3; row.textContent = "순위에 올렸습니다: " + name + " — " + sub.score; row.style.color = "#2a9a4a"; setTimeout(() => rkLoad(true).then(draw, fail), 700); }, () => { b.disabled = false; msg.textContent = "올리지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요"; });
+                    rkFetch(RK + (sub.daily ? "/day/" + sub.daily + "/s" : "/sur"), doc).then(() => { g.sent = 1; opts.nick = name; store(OPTS, opts); saveT = 0.3; row.textContent = "순위에 올렸습니다: " + name + " — " + sub.score; row.style.color = "#2a9a4a"; setTimeout(() => rkLoad(true).then(draw, fail), 700); }, () => { b.disabled = false; msg.textContent = "올리지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요"; });
                 });
             }
             box.appendChild(list); ov.appendChild(box); rkLoad(false).then(draw, fail);
@@ -364,10 +366,11 @@
         q("ov").addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) ovAct(b.dataset.a); });
         function newGame() {
             if (ovKeys && W && !W.over) { q("ov").style.display = "none"; ovKeys = null; return; }
-            delI = -1; drawModes(); rkShow(null);
+            delI = -1; q("ov").innerHTML = ""; drawModes(); rkShow(W && W.over && W.mode === "sur" && !W.sent && W.score > 0 ? { daily: W.daily || null, score: W.score } : null);
         }
         let delI = -1;
         function drawModes() {   // 모드 고르기: 모드마다 카드 한 장 (설명 · 내 기록 · 이어하기 · 새로 시작)
+            if (slots.day && slots.day.daily !== today()) { slots.day = null; store(SLOTS, slots); }
             const old = q("ov").querySelector("[data-rk]"), cur = kindOf(W), td = today(), dy = opts.day && opts.day.d === td ? opts.day.best : 0, sk = opts.strk && opts.strk.d ? opts.strk : null, yv = new Date(); yv.setDate(yv.getDate() - 1);
             const yd = yv.getFullYear() + "-" + String(yv.getMonth() + 1).padStart(2, "0") + "-" + String(yv.getDate()).padStart(2, "0"), sn = sk && (sk.d === td || sk.d === yd) ? sk.n : 0;
             const B = (a, t, bg, ex) => `<button type="button" data-a="${a}" style="font-family:inherit;font-size:15px;font-weight:700;padding:8px 12px;border-radius:10px;border:none;background:${bg};color:#2a2635;cursor:pointer;${ex || ""}">${t}</button>`, card = (c, h) => `<div style="flex:1 1 210px;box-sizing:border-box;min-width:0;padding:12px 14px;border-radius:14px;background:${c};text-align:left;font-size:14px;line-height:1.5">${h}</div>`, T1 = (t) => `<b style="font-size:18px">${t}</b><br>`, BTN = (x) => `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${x}</div>`;
