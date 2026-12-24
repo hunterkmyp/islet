@@ -322,7 +322,7 @@
             W.cur = W.next; W.next = gen(); curRot = 0; ghostKey = ""; snd("pop2");
             if (isSur()) { W.stack--; if (W.stack <= 0) gameOver(); }
         }
-        function doUndo() { const s = undo.pop(); if (!s) return say("되돌릴 것이 없습니다"); W.stack = s.stack; W.score = s.score; W.cur = s.cur; W.next = s.next; curRot = s.rot; W.deco = s.deco | 0; W.decoN = s.decoN | 0; W.st = s.st | 0; W.hold = s.hold || null; W.hu = s.hu | 0; W.dn = s.dn | 0; pileKey = ""; if (W.over) { W.over = false; q("ov").style.display = "none"; ovKeys = null; } loadTiles(s.tiles); say("되돌렸습니다"); }
+        function doUndo() { if (W.over) return say("끝난 판은 되돌릴 수 없습니다 — G 로 새 게임"); const s = undo.pop(); if (!s) return say("되돌릴 것이 없습니다"); W.stack = s.stack; W.score = s.score; W.cur = s.cur; W.next = s.next; curRot = s.rot; W.deco = s.deco | 0; W.decoN = s.decoN | 0; W.st = s.st | 0; W.hold = s.hold || null; W.hu = s.hu | 0; W.dn = s.dn | 0; pileKey = ""; loadTiles(s.tiles); say("되돌렸습니다"); }
         function gameOver() {
             W.over = true; let dayTxt = ""; if (W.daily) { const o = opts.day && opts.day.d === W.daily ? opts.day : { d: W.daily, best: 0 }; o.best = Math.max(o.best | 0, W.score); opts.day = o;
                 const y = new Date(W.daily + "T12:00:00"); y.setDate(y.getDate() - 1); const yd = y.getFullYear() + "-" + String(y.getMonth() + 1).padStart(2, "0") + "-" + String(y.getDate()).padStart(2, "0"), k = opts.strk || {}; if (k.d !== W.daily) opts.strk = { d: W.daily, n: k.d === yd ? (k.n | 0) + 1 : 1 };
@@ -983,6 +983,9 @@
         glc.addEventListener("touchstart", onTS, { passive: false }); glc.addEventListener("touchmove", onTM, { passive: false }); glc.addEventListener("touchend", onTE, { passive: false }); glc.addEventListener("touchcancel", onTE, { passive: false });
         glc.addEventListener("mousedown", onDown); window.addEventListener("mousemove", onMove); window.addEventListener("mouseup", onUp); glc.addEventListener("wheel", onWheel, { passive: false }); glc.addEventListener("contextmenu", noMenu);
         const onBlur = () => { for (const k in keys) keys[k] = false; drag = null; }; window.addEventListener("blur", onBlur);
+        let hushed = [];
+        const onVis = () => { if (document.hidden) { onBlur(); hushed = BG.els.filter((el) => !el.a.paused); for (const el of hushed) el.a.pause(); if (ac && ac.state === "running") ac.suspend(); } else { if (ac && ac.state === "suspended") ac.resume(); for (const el of hushed) { const pr = el.a.play(); if (pr && pr.catch) pr.catch(() => {}); } hushed = []; } };
+        document.addEventListener("visibilitychange", onVis);
 
         function loop(t) {
             raf = requestAnimationFrame(loop); const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016), tm = t / 1000; last = t; UN.uT.value = tm % 3600;
@@ -1021,7 +1024,7 @@
             keyup(e) { const k = KMAP[String(e.key || "").toLowerCase()]; if (k) keys[k] = false; },
             stop() {
                 alive = false; cancelAnimationFrame(raf); ro.disconnect(); if (scene) save(); bgmStop(); if (ac) { try { ac.close(); } catch { /* 무시 */ } }
-                glc.removeEventListener("mousedown", onDown); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); window.removeEventListener("blur", onBlur);
+                glc.removeEventListener("mousedown", onDown); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); window.removeEventListener("blur", onBlur); document.removeEventListener("visibilitychange", onVis);
                 if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } if (window.__isletTest) window.__isletTest.peek = null;
             },
         };
