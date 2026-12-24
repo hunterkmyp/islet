@@ -190,6 +190,7 @@
         function loadTiles(arr) {
             for (const t of tiles.values()) { scene.remove(t.mesh); t.mesh.geometry.dispose(); if (t.flag) t.flag.remove(); } tiles.clear();
             for (const d of arr) addTile(Object.assign({}, d), false);
+            for (const t of tiles.values()) if (t.flag) t.flag.textContent = `${TN[t.qt]} ${Math.min(group(t, t.qt), t.qn)}/${t.qn}`;   // 되돌리기 · 이어하기 뒤에도 의뢰 깃발에 글자를 채움
             refreshSlots(); ghostKey = "";
         }
         function addTile(t, pop) {
@@ -230,7 +231,7 @@
         function stepDex(dt) {
             dexT -= dt; if (dexT > 0 || ovKeys || W.over) return; dexT = 1; if (dexN() === DEX.length) return;
             const all = [...tiles.values()], c = { lm: new Set(all.map((t) => t.lm)), ed: all.map((t) => t.e), beam: beamW.length > 0, th: W.theme | 0, perf: all.filter((t) => t.perf).length }, nw = DEX.filter((d) => !opts.dex[d[0]] && d[2](c)); if (!nw.length) return;
-            for (const d of nw) opts.dex[d[0]] = 1; W.deco = (W.deco | 0) + nw.length; store(OPTS, opts); decoLabel(); saveT = 1; say(`섬 도감 ${dexN()}/${DEX.length} — ${nw.slice(0, 3).map((d) => d[0]).join(" · ")}${nw.length > 3 ? ` 외 ${nw.length - 3}개` : ""} 발견! 장식 +${nw.length}`, 4); snd("bell", 0.3, 1.3);
+            for (const d of nw) opts.dex[d[0]] = 1; W.deco = (W.deco | 0) + nw.length; for (const u of undo) u.deco += nw.length; store(OPTS, opts);   // 도감 상은 되돌려도 남음 decoLabel(); saveT = 1; say(`섬 도감 ${dexN()}/${DEX.length} — ${nw.slice(0, 3).map((d) => d[0]).join(" · ")}${nw.length > 3 ? ` 외 ${nw.length - 3}개` : ""} 발견! 장식 +${nw.length}`, 4); snd("bell", 0.3, 1.3);
         }
         function showDex() {
             if (ovKeys) return; const n = dexN();
