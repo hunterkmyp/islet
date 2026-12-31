@@ -16,6 +16,8 @@
   #help > div { background: #fff; border-radius: 16px; padding: 20px 22px; max-width: 640px; width: 86%; max-height: 80%; overflow: auto; font-size: 15px; line-height: 1.65; color: #2a2635; white-space: pre-line; }
   #help small { display: block; margin-top: 12px; opacity: .65; white-space: normal; }
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
 <div id="app"></div>
@@ -40,5 +42,6 @@ window.GameHub = { web: true, register(g) { window.__game = g; } };
   document.getElementById("helpBtn").onclick = () => { help.style.display = "flex"; }; help.onclick = () => { help.style.display = "none"; };
 })();
 </script>
+<script src="pwa.js"></script>
 </body>
 </html>
